@@ -4,7 +4,7 @@ its stereo is where it matters -- on the training's shot distribution (spec.RETU
 hit zone), D435i infrared at 848x480 / 90 fps (fx 426 px, baseline 50 mm, both images must see the ball, 20 px margin).
 
   lead      : time from the first frame the ball is seen until it reaches the hit zone (the policy's reaction time)
-  seen late : share of balls seen less than 0.3 s before the hit zone (v4 it4200 in MuJoCo: returned 73 % when seen
+  seen late : share of balls seen less than 0.3 s before the hit zone (measured in MuJoCo: returned 73 % when seen
               >= 0.2 s before, 26 % when later)
   tracked   : share of the last 0.3 s before the hit zone the ball is in view
   noise     : stereo noise along the viewing ray at the hit zone (disparity noise 0.5 px, which gives the ~10 mm of

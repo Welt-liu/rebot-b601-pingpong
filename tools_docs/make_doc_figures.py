@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""生成 docs/images/ 里的图：场景 / 相机布置图、双目测距原理图、真机实测曲线、演示 GIF。
+"""Make the figures in docs/images/: scene / camera layout, stereo ranging diagram, real-robot curves, demo GIFs.
 
-    python tools_docs/make_doc_figures.py                 # 只画不依赖实验数据的图（布置图、原理图）
-    python tools_docs/make_doc_figures.py --dev <开发目录>  # 另外用开发目录 logs/ 里的真机记录画实测曲线，
-                                                          # 并把 docs/media/*.mp4 转成 GIF
+    python tools_docs/make_doc_figures.py                 # only the figures that need no experiment data (layout, diagrams)
+    python tools_docs/make_doc_figures.py --dev <dev dir>  # also draw the real-robot curves from <dev dir>/logs/
+                                                          # and convert docs/media/*.mp4 to GIF
 
-依赖：numpy、matplotlib（中文字体 Noto Sans CJK），GIF 还需要 imageio + imageio-ffmpeg。
-机械臂的姿态用 URDF 正运动学（source/rebot_lab/urdf_fk.py）算，相机位姿是 2026-12-06/07 外参标定的结果
-（real/calibrate_cams.py → logs/calib/cams_to_base.json），所以图里的相对位置是真实的，不是手画的。
+Needs numpy, matplotlib (Noto Sans CJK for the Chinese labels); GIFs also need imageio + imageio-ffmpeg.
+Arm poses come from the URDF forward kinematics (source/rebot_lab/urdf_fk.py); camera poses are the extrinsic
+calibration result (real/calibrate_cams.py -> logs/calib/cams_to_base.json).
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ plt.rcParams["font.sans-serif"] = ["Noto Sans CJK SC", "Noto Sans CJK JP", "Noto
 plt.rcParams["axes.unicode_minus"] = False
 plt.rcParams["figure.dpi"] = 110
 
-# 颜色：相机 / 机械臂 / 区域，各图一致
+# colors: camera / arm / zones, same in every figure
 C_D435 = "#d9534f"
 C_TOP = "#2a7ab9"
 C_ARM = "#3b3b3b"
@@ -45,9 +45,9 @@ C_PLAYER = "#7a5bc4"
 C_BALL = "#e07b00"
 
 # ---------------------------------------------------------------------------------------------------------------------
-# 标定结果（机器人底座坐标系：x 朝前（对打时朝人），y 朝左，z 朝上；z = 0 是机械臂底座所在的桌面）
+# calibration results (robot base frame: x forward (toward the player), y left, z up; z = 0 is the table at the arm base)
 # ---------------------------------------------------------------------------------------------------------------------
-# D435i 左红外相机，2026-12-07 04:00 外参标定（留一法中位 0.48 mm）
+# D435i left infrared camera extrinsics (leave-one-out median error 0.48 mm)
 D435 = dict(
     name="D435i（左红外）",
     K=np.array([[426.0906, 0.0, 420.8196], [0.0, 426.0906, 240.4719], [0.0, 0.0, 1.0]]),
@@ -57,7 +57,7 @@ D435 = dict(
                 [0.2017064, 0.9792716, -0.0184838]]),
     t=np.array([-0.6860158, 0.4916262, 0.6540254]),
 )
-# 顶部 5MP USB 相机，2026-12-06 21:36 外参标定（2026-12-07 未重标，位置示意用）
+# top 5MP USB camera extrinsics (not re-calibrated since; position is indicative only)
 TOP = dict(
     name="顶部相机",
     K=np.array([[758.408, 0.0, 634.031], [0.0, 760.532, 356.825], [0.0, 0.0, 1.0]]),
@@ -68,13 +68,13 @@ TOP = dict(
     t=np.array([-0.0355326, -0.2998696, 1.3578809]),
 )
 
-Q_BOUNCE = np.array([0.0, 0.8349, 0.6079, 0.2270, 0.0, 0.0])  # spec.BOUNCE.DEFAULT_JOINT_POS（颠球 / 平衡初始姿态）
-Q_RETURN = np.array([0.0015, 1.2965, 1.511, -0.7383, 0.4094, 0.0008])  # spec.RETURN.DEFAULT_JOINT_POS（对打准备姿态）
-LEVEL_D = np.radians([0, 0, 0, -3.41, 0, 0.68])  # 真机关节调平偏移（docs/troubleshooting.md D）：真实拍面 = FK(q + d)
+Q_BOUNCE = np.array([0.0, 0.8349, 0.6079, 0.2270, 0.0, 0.0])  # spec.BOUNCE.DEFAULT_JOINT_POS (bounce start pose)
+Q_RETURN = np.array([0.0015, 1.2965, 1.511, -0.7383, 0.4094, 0.0008])  # spec.RETURN.DEFAULT_JOINT_POS (ready pose for returns)
+LEVEL_D = np.radians([0, 0, 0, -3.41, 0, 0.68])  # real-robot joint leveling offset (docs/troubleshooting.md D): real paddle face = FK(q + d)
 
-HIT_ZONE = dict(r=(0.40, 0.56), phi=45.0, z=(0.30, 0.35))  # 对打 v4 击球区（拍子中心）
-ACT_ZONE = dict(r=(0.32, 0.64), phi=55.0, z=(0.20, 0.45))  # 动作区
-PLAYER = dict(x=(1.0, 1.4), y=(-0.30, 0.40))  # 人站的位置（训练分布）
+HIT_ZONE = dict(r=(0.40, 0.56), phi=45.0, z=(0.30, 0.35))  # hit zone for returns (paddle center)
+ACT_ZONE = dict(r=(0.32, 0.64), phi=55.0, z=(0.20, 0.45))  # action zone
+PLAYER = dict(x=(1.0, 1.4), y=(-0.30, 0.40))  # where the player stands (training distribution)
 
 
 def cam_center(c):
@@ -92,7 +92,7 @@ def corner_rays(c):
 
 
 def hit_plane(C, d, axis, value):
-    """射线 C + s d 和平面 x[axis] = value 的交点（s > 0），没有交点返回 None。"""
+    """Intersection of the ray C + s d with the plane x[axis] = value (s > 0); None if there is none."""
     if abs(d[axis]) < 1e-9:
         return None
     s = (value - C[axis]) / d[axis]
@@ -100,7 +100,7 @@ def hit_plane(C, d, axis, value):
 
 
 def edge_rays(c, n=24):
-    """画面四条边上的射线（按顺序），用来求视野和平面的交线。"""
+    """Rays through the four image edges (in order), used to intersect the field of view with a plane."""
     W, H = c["W"], c["H"]
     pts = ([(u, 0) for u in np.linspace(0, W, n)] + [(W, v) for v in np.linspace(0, H, n)]
            + [(u, H) for u in np.linspace(W, 0, n)] + [(0, v) for v in np.linspace(H, 0, n)])
@@ -111,7 +111,7 @@ def arm_points(urdf, q):
     chain = UrdfChain(urdf, tip_link="paddle")
     T = chain.fk_all(q)
     pts = np.array([T[n][:3, 3] for n in chain.link_names])
-    # 去掉重合点（固定关节）
+    # drop coincident points (fixed joints)
     keep = [0] + [i for i in range(1, len(pts)) if np.linalg.norm(pts[i] - pts[i - 1]) > 1e-3]
     return pts[keep], T["paddle"]
 
@@ -137,7 +137,7 @@ def lob(x0=1.2, z0=0.55, y0=0.15, x1=0.47, z1=0.37, y1=0.10, T=0.45, g=9.6, n=60
 
 
 # =====================================================================================================================
-# 图 1：场景 / 相机布置（3D + 俯视 + 侧视）
+# figure 1: scene / camera layout (3D + top + side view)
 # =====================================================================================================================
 def fig_layout():
     urdf_b = ROOT / "assets/b601_rs/urdf/b601_rs_bounce.urdf"
@@ -146,7 +146,7 @@ def fig_layout():
     arm_r, Tp_r = arm_points(urdf_r, Q_RETURN)
     pad_b, pad_r = Tp_b[:3, 3], Tp_r[:3, 3]
     Cd, Ct = cam_center(D435), cam_center(TOP)
-    ax_d = D435["R"][2]  # 光轴方向（底座系）
+    ax_d = D435["R"][2]  # optical axis direction (base frame)
     ax_t = TOP["R"][2]
     dist_d = np.linalg.norm(pad_b - Cd)
     print(f"[layout] 颠球拍面中心 {np.round(pad_b, 3)}，对打准备位 {np.round(pad_r, 3)}")
@@ -155,7 +155,7 @@ def fig_layout():
     fig = plt.figure(figsize=(18, 7.0))
     gs = fig.add_gridspec(1, 3, width_ratios=[1.25, 1, 1], wspace=0.18)
 
-    # ---- (a) 3D 总览 ----
+    # ---- (a) 3D overview ----
     ax = fig.add_subplot(gs[0], projection="3d")
     tbl = np.array([[-0.35, -0.95, 0], [1.0, -0.95, 0], [1.0, 0.75, 0], [-0.35, 0.75, 0]])
     ax.add_collection3d(Poly3DCollection([tbl], facecolor="#e9e4da", edgecolor="#b9b09c", alpha=0.5))
@@ -163,10 +163,10 @@ def fig_layout():
     ax.plot(*arm_r.T, "--", color="#8c8c8c", lw=2.5, label="机械臂（对打准备姿态）")
     ax.add_collection3d(Poly3DCollection([paddle_disk(Tp_b)], facecolor=C_PAD, edgecolor="#a86a00", alpha=0.95))
     ax.add_collection3d(Poly3DCollection([paddle_disk(Tp_r)], facecolor=C_PAD, edgecolor="#a86a00", alpha=0.35))
-    # 颠球柱：拍面上方 0–50 cm
+    # bounce column: 0-50 cm above the paddle face
     ax.plot([pad_b[0]] * 2, [pad_b[1]] * 2, [pad_b[2] + 0.02, pad_b[2] + 0.5], ":", color=C_BALL, lw=2)
     ax.scatter(*(pad_b + [0, 0, 0.20]), color=C_BALL, s=60, label="球（颠球目标高度 20 cm）")
-    # 对打：击球区、人、吊球
+    # returns: hit zone, player, lob
     for z in HIT_ZONE["z"]:
         ax.plot(*ring_sector(HIT_ZONE, z).T, color=C_ZONE, lw=1.5)
     lb = lob()
@@ -174,7 +174,7 @@ def fig_layout():
     px = np.array([[1.2, -0.05, 0.0], [1.2, 0.35, 0.0], [1.2, 0.35, 1.0], [1.2, -0.05, 1.0]])
     ax.add_collection3d(Poly3DCollection([px], facecolor=C_PLAYER, alpha=0.12, edgecolor=C_PLAYER))
     ax.text(1.2, 0.15, 1.05, "人（对打）", color=C_PLAYER)
-    # 相机 + 视锥
+    # camera + frustum
     for cam, col, depth in ((D435, C_D435, 1.15), (TOP, C_TOP, None)):
         C = cam_center(cam)
         ax.scatter(*C, color=col, s=90, marker="s", depthshade=False)
@@ -197,31 +197,31 @@ def fig_layout():
     ax.set_title("(a) 3D 总览（竖轴 = 离桌面高度）：位置来自标定 + URDF 正运动学", fontsize=12)
     ax.legend(loc="upper left", fontsize=8.5, bbox_to_anchor=(0.0, 1.0))
 
-    # ---- (b) 俯视：横轴 = −y（画面左边是机械臂的左边），纵轴 = x ----
+    # ---- (b) top view: horizontal axis = -y (image left = arm left), vertical axis = x ----
     ax = fig.add_subplot(gs[1])
 
-    def P(p):  # 底座系 (x, y) → 画面 (−y, x)
+    def P(p):  # base frame (x, y) -> image (-y, x)
         p = np.atleast_2d(p)
         return np.stack([-p[:, 1], p[:, 0]], 1)
 
     ax.add_patch(Rectangle((-0.75, -0.35), 1.7, 1.35, color="#efeae0", zorder=0))
     ax.text(-0.74, -0.33, "桌面（示意）", color="#9b917c", fontsize=9)
-    # D435i 水平视场：光轴 ± HFOV/2 在水平面上的投影
+    # D435i horizontal FOV: optical axis +- HFOV/2 projected on the horizontal plane
     fx = D435["K"][0, 0]
     hf = np.degrees(np.arctan(D435["W"] / 2 / fx))
     yaw = np.degrees(np.arctan2(ax_d[1], ax_d[0]))
     cp = P(Cd)[0]
-    # 画面坐标里的角度：(−y, x) → 方向角 = atan2(x, −y)
+    # angle in image coordinates: (-y, x) -> atan2(x, -y)
     ang = np.degrees(np.arctan2(ax_d[0], -ax_d[1]))
     ax.add_patch(Wedge(cp, 1.9, ang - hf, ang + hf, color=C_D435, alpha=0.10, zorder=1))
     ax.add_patch(Wedge(cp, 1.9, ang - hf, ang + hf, fill=False, ec=C_D435, lw=1, ls="--", zorder=1))
     ax.annotate("", xy=cp + 0.45 * np.array([-ax_d[1], ax_d[0]]) / np.hypot(ax_d[0], ax_d[1]), xytext=cp,
                 arrowprops=dict(arrowstyle="-|>", color=C_D435, lw=2))
-    # 顶部相机：在拍面高度 0.36 m 这一层看到的范围
+    # top camera: area seen at paddle-face height 0.36 m
     foot = [hit_plane(Ct, d, 2, 0.36) for d in edge_rays(TOP)]
     ax.add_patch(Polygon(P(np.array(foot))[:, :2], closed=True, color=C_TOP, alpha=0.10, zorder=1))
     ax.add_patch(Polygon(P(np.array(foot))[:, :2], closed=True, fill=False, ec=C_TOP, lw=1, ls="--", zorder=1))
-    # 对打：动作区 / 击球区 / 人
+    # returns: action zone / hit zone / player
     ax.add_patch(Polygon(P(ring_sector(ACT_ZONE, 0)), closed=True, fill=False, ec=C_ZONE, lw=1, ls=":", zorder=2))
     ax.add_patch(Polygon(P(ring_sector(HIT_ZONE, 0)), closed=True, color=C_ZONE, alpha=0.25, zorder=2))
     ax.add_patch(Rectangle((-PLAYER["y"][1], PLAYER["x"][0]), PLAYER["y"][1] - PLAYER["y"][0],
@@ -229,13 +229,13 @@ def fig_layout():
     ax.text(-0.05, 1.27, "人站在这里（对打，1.0–1.4 m）", color=C_PLAYER, ha="center", fontsize=9)
     ax.text(-0.30, 0.33, "击球区", color=C_ZONE, ha="center", fontsize=9)
     ax.plot(*P(lob())[:, :2].T, color=C_PLAYER, lw=1.2, alpha=0.8)
-    # 机械臂、拍子
+    # arm, paddle
     ax.add_patch(Rectangle((-0.07, -0.07), 0.14, 0.14, color=C_ARM, zorder=4))
     ax.plot(*P(arm_b)[:, :2].T, "-o", color=C_ARM, lw=4, ms=3, zorder=5)
     ax.add_patch(Circle(P(pad_b)[0], 0.075, color=C_PAD, zorder=6))
     ax.add_patch(Circle(P(pad_r)[0], 0.075, fill=False, ec=C_PAD, ls="--", lw=1.5, zorder=6))
     ax.text(*(P(pad_b)[0] + [0.0, -0.13]), "拍面（颠球）", ha="center", fontsize=9, color="#a86a00")
-    # 相机
+    # cameras
     ax.plot(*cp, "s", color=C_D435, ms=11, zorder=7)
     ax.plot(*P(Ct)[0], "s", color=C_TOP, ms=11, zorder=7)
     ax.annotate(f"D435i 红外双目\n({Cd[0]:.2f}, {Cd[1]:.2f}, {Cd[2]:.2f}) m\n横放，朝 +y 偏 +x {yaw - 90:+.0f}°",
@@ -243,7 +243,7 @@ def fig_layout():
                 arrowprops=dict(arrowstyle="-", color=C_D435, lw=0.8))
     ax.annotate(f"顶部相机 离桌面 {Ct[2]:.2f} m\n（虚线 = 拍面高度这一层的视野）", P(Ct)[0], xytext=(-0.76, 0.93),
                 color=C_TOP, fontsize=9, arrowprops=dict(arrowstyle="-", color=C_TOP, lw=0.8))
-    # 距离标注
+    # distance labels
     pb = P(pad_b)[0]
     ax.add_patch(FancyArrowPatch(cp, pb, arrowstyle="<->", color="#555", lw=1, mutation_scale=10, zorder=8))
     mid = (cp + pb) / 2
@@ -258,23 +258,23 @@ def fig_layout():
     ax.grid(alpha=0.25)
     ax.set_title("(b) 俯视：D435i 在机械臂右前方侧放，视线横穿工作区", fontsize=12)
 
-    # ---- (c) 侧视：从机械臂右侧看（横轴 x，纵轴 z） ----
+    # ---- (c) side view from the arm's right (horizontal x, vertical z) ----
     ax = fig.add_subplot(gs[2])
     ax.axhline(0, color="#9b917c", lw=2)
     ax.text(1.12, 0.02, "桌面", color="#9b917c", fontsize=9)
-    # D435i 在机械臂中线平面 y = 0 上看得到的范围
+    # D435i coverage in the arm mid-plane y = 0
     cov = [hit_plane(Cd, d, 1, 0.0) for d in edge_rays(D435)]
     cov = np.array([c for c in cov if c is not None])
     ax.add_patch(Polygon(cov[:, [0, 2]], closed=True, color=C_D435, alpha=0.10, zorder=1))
     ax.add_patch(Polygon(cov[:, [0, 2]], closed=True, fill=False, ec=C_D435, lw=1, ls="--", zorder=1))
     ax.text(1.02, 1.05, "D435i 在机械臂中线\n平面（y = 0）的视野", color=C_D435, fontsize=9)
-    # 顶部相机的视锥（投影到 x-z）
+    # top camera frustum (projected on x-z)
     foot0 = np.array([hit_plane(Ct, d, 2, 0.0) for d in edge_rays(TOP)])
     xs = foot0[:, 0]
     ax.add_patch(Polygon([[Ct[0], Ct[2]], [xs.min(), 0], [xs.max(), 0]], closed=True, color=C_TOP, alpha=0.07, zorder=1))
     ax.plot([Ct[0], xs.min()], [Ct[2], 0], "--", color=C_TOP, lw=1)
     ax.plot([Ct[0], xs.max()], [Ct[2], 0], "--", color=C_TOP, lw=1)
-    # 颠球柱 + 拍子 + 机械臂
+    # bounce column + paddle + arm
     ax.add_patch(Rectangle((pad_b[0] - 0.10, pad_b[2] + 0.02), 0.20, 0.48, color=C_BALL, alpha=0.12, zorder=2))
     ax.annotate("颠球空间：拍面 ±10 cm，上方 0–50 cm", (pad_b[0], pad_b[2] + 0.5), xytext=(-0.32, 1.02), color=C_BALL,
                 fontsize=9, arrowprops=dict(arrowstyle="-", color=C_BALL, lw=0.8))
@@ -286,13 +286,13 @@ def fig_layout():
         e = Tp[:3, 0] * 0.075
         c = Tp[:3, 3]
         ax.plot([c[0] - e[0], c[0] + e[0]], [c[2] - e[2], c[2] + e[2]], color=C_PAD, lw=5, alpha=a, zorder=6)
-    # 对打：击球区高度层 + 来球
+    # returns: hit zone height band + incoming ball
     ax.add_patch(Rectangle((HIT_ZONE["r"][0], HIT_ZONE["z"][0]), HIT_ZONE["r"][1] - HIT_ZONE["r"][0],
                            HIT_ZONE["z"][1] - HIT_ZONE["z"][0], color=C_ZONE, alpha=0.3, zorder=3))
     lb = lob()
     ax.plot(lb[:, 0], lb[:, 2], color=C_PLAYER, lw=1.5, zorder=3)
     ax.text(0.78, 0.80, "对打来球（实测最高点 0.58–0.79 m）", color=C_PLAYER, fontsize=9)
-    # 相机
+    # cameras
     ax.plot(Cd[0], Cd[2], "s", color=C_D435, ms=11, zorder=7)
     ax.plot(Ct[0], Ct[2], "s", color=C_TOP, ms=11, zorder=7)
     ax.annotate(f"D435i 高 {Cd[2]:.2f} m，比拍面高 {Cd[2] - pad_b[2]:.2f} m，近乎平视\n（在 y = {Cd[1]:.2f}，离读者一侧）", (Cd[0], Cd[2]),
@@ -315,13 +315,13 @@ def fig_layout():
 
 
 # =====================================================================================================================
-# 图 2：双目测距原理 + 误差随距离的变化
+# figure 2: stereo ranging principle + error vs distance
 # =====================================================================================================================
 def fig_stereo():
     f_px, B = D435["K"][0, 0], 0.0502
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(15, 5.6), gridspec_kw=dict(width_ratios=[1, 1.15]))
 
-    # 左：几何
+    # left: geometry
     a1.set_xlim(-1.4, 1.6)
     a1.set_ylim(-0.6, 3.4)
     a1.set_aspect("equal")
@@ -330,7 +330,7 @@ def fig_stereo():
     for O, lab in ((OL, "左红外"), (OR, "右红外")):
         a1.add_patch(Polygon([O, O + [-0.28, -0.4], O + [0.28, -0.4]], closed=True, color="#999", alpha=0.6))
         a1.text(O[0], -0.58, lab, ha="center", fontsize=10)
-        a1.plot([O[0] - 0.35, O[0] + 0.35], [0.45, 0.45], color="#555", lw=2)  # 像平面
+        a1.plot([O[0] - 0.35, O[0] + 0.35], [0.45, 0.45], color="#555", lw=2)  # image plane
         a1.plot(*np.stack([O, Pp]).T, color=C_BALL, lw=1.2)
         a1.plot(*np.stack([O, O + [0, 3.1]]).T, ":", color="#aaa", lw=1)
         s = 0.45 / (Pp[1] - O[1])
@@ -350,7 +350,7 @@ def fig_stereo():
             bbox=dict(fc="#fff8e8", ec="#e0c080"))
     a1.set_title("双目三角测量：两个全局快门红外相机，同一行上找同一个球", fontsize=12)
 
-    # 右：误差
+    # right: error
     Z = np.linspace(0.3, 1.6, 200)
     for sd, ls in ((0.25, "-"), (0.5, "--")):
         a2.plot(Z, 1000 * Z ** 2 / (f_px * B) * sd, ls, color=C_D435, lw=2, label=f"沿视线（深度）σd = {sd} px")
@@ -372,7 +372,7 @@ def fig_stereo():
 
 
 # =====================================================================================================================
-# 实测曲线（需要开发目录的 logs/）
+# real-robot curves (need logs/ from the dev directory)
 # =====================================================================================================================
 def _read_csv(path):
     with open(path) as f:
@@ -388,7 +388,7 @@ def fig_balance_real(dev: Path):
     tx = np.array([float(r["tilt_cmd_x_deg"]) if r["tilt_cmd_x_deg"] else np.nan for r in rows])
     ty = np.array([float(r["tilt_cmd_y_deg"]) if r["tilt_cmd_y_deg"] else np.nan for r in rows])
     run = np.array([r["state"] == "run" for r in rows])
-    # 找一次“把球放到拍上 / 拨偏”的时刻：|e| 最大处
+    # find one moment of "ball placed on the paddle / nudged": where |e| is largest
     e = np.hypot(ex, ey)
     e[~run] = 0
     i0 = int(np.nanargmax(np.where(t > 5, e, 0)))
@@ -426,7 +426,7 @@ def fig_bounce_real(dev: Path):
     chain = UrdfChain(ROOT / "assets/b601_rs/urdf/b601_rs_bounce.urdf", tip_link="paddle")
     zp = np.array([chain.fk(qi + LEVEL_D)[2, 3] for qi in q])
     t0 = tr[0]
-    # 取策略在颠球的一段 12 s
+    # take a 12 s stretch of the policy bouncing
     act = [i for i, p in enumerate(ph) if p not in ("wait",)]
     ts = tm[act[0]] if act else tm[0]
     w0, w1 = ts + 2.0, ts + 14.0
@@ -458,7 +458,7 @@ def fig_return_real(dev: Path):
     P = np.array([[float(r["x"]), float(r["y"]), float(r["z"])] for r in meas])
     acc = np.array([r["accepted"] == "1" for r in meas])
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(15, 5.4), gridspec_kw=dict(width_ratios=[1.35, 1]))
-    # 按时间间隔切成一个个球
+    # split into single balls by time gaps
     cut = np.r_[0, np.where(np.diff(t) > 0.3)[0] + 1, len(t)]
     cmap = plt.get_cmap("tab10")
     k = 0
@@ -500,7 +500,7 @@ def make_gifs(dev: Path):
     import imageio.v3 as iio
     from PIL import Image
 
-    jobs = [  # (源视频, 输出, 起点 s, 长度 s, 宽度 px, 帧率)
+    jobs = [  # (source video, output, start s, length s, width px, fps)
         ("docs/media/bounce_v4_mujoco.mp4", "demo_bounce_mujoco.gif", 0.0, 6.0, 560, 15),
         ("docs/media/bounce_v4_isaaclab3_rtx.mp4", "demo_bounce_isaac.gif", 0.0, 5.0, 520, 15),
         ("docs/media/return_lob_v3_final.mp4", "demo_return_mujoco.gif", 0.0, 9.0, 720, 12),

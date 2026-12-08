@@ -21,7 +21,7 @@ gym.register(
     },
 )
 
-# v4 (spec.RETURN_V4): only balls through the safe hitting zone are played; the paddle never leaves the motion zone
+# spec.RETURN_V4: only balls through the safe hitting zone are played; the paddle never leaves the motion zone
 gym.register(
     id="Rebot-B601-Return-v4",
     entry_point="isaaclab.envs:ManagerBasedRLEnv",

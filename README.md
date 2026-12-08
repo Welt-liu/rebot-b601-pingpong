@@ -1,11 +1,11 @@
 <p align="right">
-  <a href="./README.md"><img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-1f6feb?style=for-the-badge"/></a>
-  <a href="./README_en.md"><img alt="English" src="https://img.shields.io/badge/English-8c959f?style=for-the-badge"/></a>
+  <a href="./README.md"><img alt="English" src="https://img.shields.io/badge/English-1f6feb?style=for-the-badge"/></a>
+  <a href="./README_zh.md"><img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-8c959f?style=for-the-badge"/></a>
 </p>
 
-# reBot 乒乓球：桌面机械臂上的板球平衡 · 颠球 · 对打
+# reBot Ping-Pong
 
-**在 Seeed reBot Arm B601-RS 上实现的 Sim2Real 乒乓球技能：一个 3D 打印球拍、一台 RealSense D435i、在 Isaac Lab 里训练的策略。**
+Ball balancing, bouncing and (work in progress) a lob rally on a Seeed reBot Arm B601-RS, with a 3D-printed paddle, one RealSense D435i and policies trained in Isaac Lab.
 
 <p align="center">
   <img src="docs/images/banner.png" alt="reBot Ping-Pong" width="100%"/>
@@ -18,90 +18,85 @@
   <img src="https://img.shields.io/badge/Camera-RealSense%20D435i-0071c5" alt="camera"/>
   <img src="https://img.shields.io/badge/Software%20License-Apache--2.0-blue" alt="software license"/>
   <img src="https://img.shields.io/badge/Hardware%20License-CERN--OHL--W--2.0-green" alt="hardware license"/>
-  <img src="https://img.shields.io/badge/对打-优化中-yellow" alt="status"/>
 </p>
 
-<p align="center">
-  <a href="#本地运行"><b>本地运行</b></a> &nbsp;·&nbsp;
-  <a href="#项目整体逻辑"><b>项目逻辑</b></a> &nbsp;·&nbsp;
-  <a href="#文档索引"><b>文档</b></a> &nbsp;·&nbsp;
-  <a href="hardware/README.md"><b>打印文件</b></a> &nbsp;·&nbsp;
-  <a href="https://github.com/Seeed-Projects/reBot-DevArm"><b>reBot Arm</b></a>
-</p>
+## Contents
 
----
+- [What this is](#what-this-is)
+- [The three demos](#the-three-demos)
+- [How it fits together](#how-it-fits-together)
+- [Run it locally](#run-it-locally)
+- [Scene and camera layout](#scene-and-camera-layout)
+- [Hardware](#hardware)
+- [Safety](#safety)
+- [Docs](#docs)
+- [Repository layout](#repository-layout)
+- [License](#license)
 
-## 目录
+## What this is
 
-- [简介](#简介)
-- [三个 Demo](#三个-demo)
-- [项目整体逻辑](#项目整体逻辑)
-- [本地运行](#本地运行)
-- [场景与相机布置](#场景与相机布置)
-- [硬件清单](#硬件清单)
-- [安全须知](#安全须知)
-- [文档索引](#文档索引)
-- [仓库结构](#仓库结构)
-- [许可证](#许可证)
+The gripper fingers of a reBot Arm B601-RS are replaced by a printed paddle, and a D435i stands next to the table. With that the arm can keep a ball centered on the paddle, bounce it, and return a lob thrown by a person (the last one is still being worked on). Code, trained policies, print files and calibration tools are all here.
 
-## 简介
+You don't need the robot to try it. All three demos run in MuJoCo on an ordinary Linux PC without a GPU, through the same scripts that drive the real arm. Setup takes about ten minutes, see [Run it locally](#run-it-locally).
 
-用一台 **Seeed reBot Arm B601-RS** 桌面六轴机械臂、一个代替夹爪手指的 **3D 打印一体球拍**、一台放在桌边的 **Intel RealSense D435i**，完成三个乒乓球任务。代码、训练好的策略、打印文件和标定工具全部开源。
+A few things that may be useful if you build something similar:
 
-**三个 demo 都可以在普通 Linux 电脑上用 MuJoCo 跑起来，不需要显卡、不需要机械臂**，约十分钟，见[本地运行](#本地运行)。
+- `source/rebot_lab/spec.py` holds every parameter (joints, limits, gains, poses, rates, observation layout). Training and deployment both read it.
+- The arm calibrates the camera itself. A ball taped to the paddle is moved through about 20 poses, forward kinematics gives the ground truth and PnP gives the extrinsics. Nothing is stuck to the table.
+- Training includes the real arm's problems: command latency, joint friction, zero offsets, a hidden paddle tilt and camera noise. The policy sees the ball through the same Kalman filter that runs on the robot.
+- `--backend mujoco` and `--backend real` only swap the driver. A policy runs in MuJoCo first, then in shadow mode on the robot, then for real.
 
-- **三个 demo 由易到难**：球在拍面上自动居中、连续颠球、把人打来的高吊球送回人手边（优化中）。
-- **一套参数，仿真和真机共用**：`source/rebot_lab/spec.py` 是关节、限位、增益、姿态、频率、观测顺序的唯一来源。
-- **用机械臂自己标定相机**：球贴在拍面中心，机械臂带着它走约 20 个点，正运动学给出真值 → PnP 求外参，工作区里不放任何标记物。
-- **训练里放进真机的“毛病”**：延迟、摩擦、零点误差、看不见的拍面倾斜、相机噪声；策略看到的球来自**和真机完全相同的卡尔曼滤波器**。
-- **仿真和真机同一套部署代码**：`--backend mujoco` 和 `--backend real` 只换驱动，策略先在 MuJoCo 里跑通再上真机。
+If you use a coding agent (Claude Code, Codex, Cursor, ...), point it at [AGENTS.md](AGENTS.md). It has the deployment steps in the order the agent should run them, and what it must not do on the real arm.
 
-## 三个 Demo
+## The three demos
 
 <table>
 <tr>
-<td align="center" width="33%"><img src="docs/images/balance_real.png" width="100%"/><br/><b>① 板球平衡</b><br/><sub>真机数据</sub></td>
-<td align="center" width="33%"><img src="docs/images/demo_bounce_mujoco.gif" width="100%"/><br/><b>② 颠球</b><br/><sub>MuJoCo，部署代码</sub></td>
-<td align="center" width="33%"><img src="docs/images/demo_return_mujoco.gif" width="100%"/><br/><b>③ 对打（优化中）</b><br/><sub>MuJoCo，2× 慢放</sub></td>
+<td align="center" width="33%"><img src="docs/images/balance_real.png" width="100%"/><br/><b>1. Ball balancing</b><br/><sub>real-robot log</sub></td>
+<td align="center" width="33%"><img src="docs/images/demo_bounce_mujoco.gif" width="100%"/><br/><b>2. Bouncing</b><br/><sub>MuJoCo, deployment code</sub></td>
+<td align="center" width="33%"><img src="docs/images/demo_return_mujoco.gif" width="100%"/><br/><b>3. Rally (WIP)</b><br/><sub>MuJoCo, 2x slow</sub></td>
 </tr>
 </table>
 
-<!-- 真机视频：在 GitHub 网页编辑器里打开本 README，把 ≤ 10 MB 的 .mp4（用 tools_docs/make_readme_media.py 生成）
-     拖到下面每个 demo 小节里的空行上，GitHub 会上传并插入 https://github.com/user-attachments/assets/... 链接，直接播放。 -->
+<!-- Real-robot videos: open this README in GitHub's web editor and drag an .mp4 (<= 10 MB, made with
+     tools_docs/make_readme_media.py) onto an empty line under each demo below. GitHub uploads it and
+     inserts a https://github.com/user-attachments/assets/... link that plays inline. -->
 
-### ① 板球平衡：经典控制，不需要相机外参
+### 1. Ball balancing
 
-球放在拍面任意位置，自动滚回中心并保持；只动两个手腕关节。
-- **原理**：对球的位置做 PID，输出拍面倾角（薄壳球纯滚动 `ë = 0.6·g·δ`）；卡尔曼滤波把发出去的倾角当输入，能把约 40 ms 的延迟预测掉；球的位置用相机射线和拍面平面求交点（静止抖动约 0.15 mm）。
-- **免外参**：启动时 J4、J6 各动 3° 再回来，相机直接测出“关节 → 拍面倾斜”的映射。
-- **代码**：`real/balance_ball.py` → `source/rebot_lab/balance.py` · **文档**：[demo1_ball_balance.md](docs/demo1_ball_balance.md)
+Put the ball anywhere on the paddle and it rolls back to the center and stays there. Only the two wrist joints move. You can also drop the ball onto the paddle from 10 to 30 cm: the controller waits until it stops bouncing, then catches it. Try it in MuJoCo with `--sim-drop-height 0.2`.
 
-### ② 颠球：强化学习策略上真机
+This one is a classical controller. A PID on the ball position sets the paddle tilt (for a rolling thin-shell ball `ë = 0.6·g·δ`), and a Kalman filter that takes the commanded tilt as input hides the ~40 ms delay. The ball position comes from the camera ray intersected with the paddle plane. No camera extrinsics are needed: at start-up J4 and J6 each move 3° and back, and the camera measures the joint-to-tilt map directly.
 
-把球连续颠到拍面上方约 20 cm；从手里放下（10–45 cm）或静止放在拍上都能起颠。
-- **原理**：PPO 策略（MLP 256-128-64）以 50 Hz 输出关节位置目标；球的输入来自 **BallEKF**（飞行 / 撞拍 / 在拍上三种模式，拍面位姿来自编码器的历史）。
-- **代码**：`real/deploy_bounce.py` → `source/rebot_lab/perception/ekf.py`、`source/rebot_lab/policy_io.py` · **文档**：[demo2_ball_bounce.md](docs/demo2_ball_bounce.md)
+Code: `real/balance_ball.py`, `source/rebot_lab/balance.py`. Doc: [demo1_ball_balance.md](docs/demo1_ball_balance.md) (Chinese).
 
-### ③ 对打（高吊球回球）：还在优化中
+### 2. Bouncing
 
-人在机械臂正前方 1.0–1.4 m 抛 / 打吊球；拍面后仰约 30°，从下往上把球托回人手边。
-- **原理**：PPO 策略 + 三层安全：只打预测轨迹穿过**击球区**的球；会让拍子出**动作区**的关节目标不执行（“墙”）；关节落后指令太多时**看门狗**停机。
-- **状态**：机械臂一侧已在真机上跑通；击球附近的双目配对和来球分布还在改。
-- **代码**：`real/deploy_return.py` → `source/rebot_lab/perception/return_kf.py` · **文档**：[demo3_table_tennis.md](docs/demo3_table_tennis.md)
+The arm keeps the ball bouncing about 20 cm above the paddle. It starts from a ball dropped by hand (10 to 45 cm) or from a ball lying on the paddle.
 
-## 项目整体逻辑
+A PPO policy (MLP 256-128-64) outputs joint position targets at 50 Hz. Its ball input comes from BallEKF, which models flight, paddle impacts and a ball lying on the paddle, and takes the paddle pose from the encoder history. The bounce height and the incoming ball speeds are training parameters; [demo2_ball_bounce.md](docs/demo2_ball_bounce.md#改颠球高度和球速) explains how to change them, retrain and deploy.
 
-### 全局
+Code: `real/deploy_bounce.py`, `source/rebot_lab/perception/ekf.py`, `source/rebot_lab/policy_io.py`.
+
+### 3. Rally (work in progress)
+
+A person 1.0 to 1.4 m in front of the arm throws or hits a lob. The paddle, tilted back about 30°, lifts the ball back to their hand.
+
+The policy is wrapped in three safety layers. It only plays balls whose predicted path crosses a hit zone, a joint target that would take the paddle out of the motion zone is not sent, and a watchdog stops the arm when a joint lags too far behind its command. The arm side works on the robot. Stereo pairing close to the impact and the spread of incoming balls still need work.
+
+Code: `real/deploy_return.py`, `source/rebot_lab/perception/return_kf.py`. Doc: [demo3_table_tennis.md](docs/demo3_table_tennis.md) (Chinese).
+
+## How it fits together
 
 ```mermaid
 flowchart TB
-  SPEC["source/rebot_lab/spec.py<br/>（所有参数的唯一来源）"]
-  subgraph TRAIN["1 · 训练（显卡，Isaac Lab）"]
-    ENV["tasks/*/…_env_cfg.py<br/>+ mdp/（动作、观测、奖励）"] -->|"scripts/train.py<br/>PPO，4096 个环境"| CKPT["model_*.pt"]
+  SPEC["source/rebot_lab/spec.py<br/>(all parameters)"]
+  subgraph TRAIN["1 · Train (GPU, Isaac Lab)"]
+    ENV["tasks/*/…_env_cfg.py<br/>+ mdp/ (actions, obs, rewards)"] -->|"scripts/train.py<br/>PPO, 4096 envs"| CKPT["model_*.pt"]
     CKPT -->|"tools/export_actor.py"| POL["deploy/policies/*.onnx / *.npz"]
   end
-  subgraph RUN["2 · 运行（MuJoCo 和真机同一套代码）"]
-    CAM["tools/ball_stream.py<br/>（相机进程）"] -->|"UDP 9870"| DEP["real/deploy_*.py<br/>real/balance_ball.py"]
+  subgraph RUN["2 · Run (same code for MuJoCo and the real arm)"]
+    CAM["tools/ball_stream.py<br/>(camera process)"] -->|"UDP 9870"| DEP["real/deploy_*.py<br/>real/balance_ball.py"]
     DEP --> DRV["real/drivers.py<br/>--backend mujoco | real"]
   end
   SPEC --> ENV
@@ -109,113 +104,86 @@ flowchart TB
   POL --> DEP
 ```
 
-- **训练**（Isaac Lab）和**运行**（MuJoCo 或真机）是分开的，只共享 `spec.py`、策略文件和观测处理的 numpy 复刻（`policy_io.py`），所以策略在两边看到的输入完全一样。
-- **`--backend mujoco` 和 `--backend real` 跑的是同一个部署脚本**：策略在 MuJoCo 里通过 `real/deploy_*.py` 能跑，真机上剩下的风险就只是物理和相机，不是代码。
-- **每个策略走同一条 sim2real 流程**：Isaac Lab 训练 → MuJoCo 里跑部署代码 → 真机**影子模式**（策略只计算，机械臂不动）→ 真机运行。
+Training and running are separate programs. They share `spec.py`, the exported policy and `policy_io.py`, a numpy copy of Isaac Lab's observation and action processing, so the policy gets the same inputs in both. If a policy works in MuJoCo through `real/deploy_*.py`, what is left to go wrong on the robot is physics and the camera, not the code.
 
-### 三个 demo 共用一套框架
-
-| | ① 板球平衡 | ② 颠球 | ③ 对打（优化中） |
+| | 1. Balancing | 2. Bouncing | 3. Rally (WIP) |
 |---|---|---|---|
-| 控制器 | PID（`balance.py`） | PPO 策略 | PPO 策略 |
-| 球的估计 | 拍面平面上的卡尔曼滤波 | BallEKF（飞行 + 撞拍 + 在拍上） | 回球卡尔曼滤波（`return_kf.py`） |
-| 相机输入 | D435i（白色拍面）或腕部相机 | D435i 红外双目 90 fps | D435i 红外双目 90 fps |
-| 需要外参标定 | **不需要** | 需要 + 拍面调平 | 需要 |
-| 用到的关节 | J4、J6 | J1–J6 | J1–J6，限制在安全区内 |
-| 入口脚本 | `real/balance_ball.py` | `real/deploy_bounce.py` | `real/deploy_return.py` |
+| Controller | PID (`balance.py`) | PPO policy | PPO policy |
+| Ball estimate | Kalman filter on the paddle plane | BallEKF | `return_kf.py` |
+| Camera | D435i (white paddle) or wrist camera | D435i IR stereo, 90 fps | D435i IR stereo, 90 fps |
+| Extrinsic calibration | not needed | needed, plus paddle leveling | needed |
+| Joints | J4, J6 | J1-J6 | J1-J6 inside the safety zones |
+| Script | `real/balance_ball.py` | `real/deploy_bounce.py` | `real/deploy_return.py` |
 
-### 运行时：两个进程 + 一个 50 Hz 循环
+At runtime there are two processes. The camera process turns each frame into one 3D point in the robot base frame, stamped with the exposure time, and sends it as JSON over UDP. It knows nothing about the policy, so any camera that sends the same JSON can replace it. The control process runs at 50 Hz: update the filter with new points, predict the ball to "now", build the observation, run the policy in numpy, smooth and rate-limit the targets, check limits and send them. Each motor runs its own MIT-mode PD at 200 Hz over CAN.
 
 ```mermaid
 sequenceDiagram
-  participant C as 相机进程<br/>tools/ball_stream.py
-  participant D as 控制进程<br/>real/deploy_*.py
-  participant M as 电机 / MuJoCo<br/>real/drivers.py
-  C->>D: UDP JSON {t, ball_base, ray, n}<br/>（底座系里的球 + 曝光时刻）
-  loop 每 20 ms（50 Hz）
-    D->>D: EKF：用新测量更新，预测到“现在”
-    D->>D: 观测（policy_io.py）→ 策略（.npz，纯 numpy）
-    D->>D: EMA + 限速 + 安全检查
-    D->>M: 关节目标
+  participant C as Camera process<br/>tools/ball_stream.py
+  participant D as Control process<br/>real/deploy_*.py
+  participant M as Motors / MuJoCo<br/>real/drivers.py
+  C->>D: UDP JSON {t, ball_base, ray, n}
+  loop every 20 ms (50 Hz)
+    D->>D: filter update, predict to now
+    D->>D: observation (policy_io.py) -> policy (.npz)
+    D->>D: EMA + rate limit + safety checks
+    D->>M: joint targets
   end
-  loop 每 5 ms（200 Hz）
-    M->>M: 每个电机 MIT 模式 PD（CAN 1 Mbps）
+  loop every 5 ms (200 Hz)
+    M->>M: MIT-mode PD per motor (CAN 1 Mbps)
   end
 ```
 
-相机进程只负责把每一帧变成**机器人底座系里的一个 3D 点**（带曝光时间戳），完全不知道策略的存在；任何能发同样 JSON 的相机都能替换它。
+Good places to start reading: `spec.py` for the numbers, `tasks/bounce/bounce_env_cfg.py` and `mdp/` for the bouncing task, `real/deploy_bounce.py` from `main()` for one deployment end to end, `perception/ekf.py` for the ball filter, `tools/ball_stream.py` for how the camera finds the ball, `real/drivers.py` for the two backends and `real/calibrate_cams.py` for the calibration.
 
-### 从哪里开始读代码
+## Run it locally
 
-| 想了解… | 读这里 |
-|---|---|
-| 所有参数（关节、增益、姿态） | `source/rebot_lab/spec.py` |
-| 颠球任务（观测、奖励、随机化） | `source/rebot_lab/tasks/bounce/bounce_env_cfg.py`、`source/rebot_lab/mdp/` |
-| 真机怎么复刻 Isaac Lab 的观测 / 动作 | `source/rebot_lab/policy_io.py` |
-| 一次部署的完整流程 | `real/deploy_bounce.py`（从 `main()` 开始） |
-| 球的滤波器 | `source/rebot_lab/perception/ekf.py`（颠球）、`return_kf.py`（对打） |
-| 相机怎么找球 | `tools/ball_stream.py`、`source/rebot_lab/perception/stereo_finder.py` |
-| MuJoCo 和真机怎么切换 | `real/drivers.py`（两个后端同一接口） |
-| 用机械臂标定相机 | `real/calibrate_cams.py` |
+There are three levels. Level 1 needs only a Linux PC with Python 3.10 or 3.11. Level 2 needs an NVIDIA RTX GPU with Isaac Sim 6.2 and Isaac Lab 3.0. Level 3 needs the arm, a D435i, the printed paddle and a USB-CAN adapter.
 
-## 本地运行
+### Level 1: the three demos in MuJoCo
 
-| 级别 | 能做什么 | 需要什么 |
-|---|---|---|
-| **1 · MuJoCo** | 三个 demo 全部在仿真里跑，走真机部署代码 | Linux 电脑，Python 3.10–3.11；不需要显卡和机械臂 |
-| **2 · 训练** | 在 Isaac Lab 里训练、导出策略 | NVIDIA RTX 显卡，Isaac Sim 6.2 + Isaac Lab 3.0 |
-| **3 · 真机** | 真的跑起来 | reBot Arm B601-RS、D435i、打印的球拍、USB-CAN |
-
-### 级别 1 · 在 MuJoCo 里跑三个 demo（不需要显卡和机械臂）
-
-**第 1 步 · 获取本仓库和它需要的两个官方仓库**
+Clone this repo and the two official repos it uses:
 
 ```bash
 git clone https://github.com/Yakamoz-27/rebot-b601-pingpong.git
 cd rebot-b601-pingpong
 mkdir -p external
-git clone --depth 1 https://github.com/Seeed-Projects/reBotArm_control_py.git external/reBotArm_control_py      # URDF + 电机 SDK
-git clone --depth 1 https://github.com/Yang-Ci/ReBot_Arm_DigitalTwin_RS.git  external/ReBot_Arm_DigitalTwin_RS  # MuJoCo 模型
+git clone --depth 1 https://github.com/Seeed-Projects/reBotArm_control_py.git external/reBotArm_control_py      # URDF + motor SDK
+git clone --depth 1 https://github.com/Yang-Ci/ReBot_Arm_DigitalTwin_RS.git  external/ReBot_Arm_DigitalTwin_RS  # MuJoCo model
 ```
 
-**第 2 步 · 建 Python 环境**
+Make a Python environment:
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate        # 或：conda create -n rebot_real python=3.11
+python3 -m venv .venv && source .venv/bin/activate        # or: conda create -n rebot_real python=3.11
 pip install numpy pyyaml mujoco opencv-python
 ```
 
-**第 3 步 · Demo ① 板球平衡**
+Balancing. The ball is placed at a random spot with latency, sensor noise and joint errors on, and each episode prints whether it settled:
 
 ```bash
 python real/balance_ball.py --backend mujoco --yes --episodes 3
+python real/balance_ball.py --backend mujoco --yes --episodes 3 --sim-drop-height 0.2    # dropped from 20 cm
 ```
 
-球随机放在拍面上，传感器延迟、噪声、关节误差都打开，终端会打印每一局球有没有稳在拍面中心。
-
-**第 4 步 · Demo ② 颠球**
+Bouncing. Five balls are dropped from 15 to 40 cm and each is bounced for up to 30 s:
 
 ```bash
 python real/deploy_bounce.py --backend mujoco --policy deploy/policies/bounce_v10_it7996.npz --yes
 ```
 
-从 15–40 cm 放 5 个球，每个颠 30 s（总共约一分钟），终端会打印每个球颠了多久、击球多少次。
-
-**第 5 步 · Demo ③ 对打**
-
-对打的仿真需要一份相机位姿（模拟 D435i 能看到哪一段飞行），先用示例：
+Rally. The simulation needs a camera pose to know which part of the flight the D435i sees, so copy the example first:
 
 ```bash
 mkdir -p logs/calib && cp config/calib_example/cams_to_base.json logs/calib/
 python real/deploy_return.py --backend mujoco --policy deploy/policies/return_lob_v4_explore_it4500.npz --yes
 ```
 
-10 个吊球从机械臂前方随机位置打过来，逐个打印结果。出现 `skipped (path outside the hit zone)` 是正常的：安全规则只打穿过击球区的球。
+`skipped (path outside the hit zone)` in the output is expected: only balls that cross the hit zone are played.
 
-**看画面**：三条命令都可以加 `--viewer` 打开 MuJoCo 窗口（实时运行）；对打还可以用 `--video logs/return.mp4` 直接录成 MP4。
-**日志**：每次运行都会在 `logs/balance/`、`logs/bounce/` 或 `logs/return/` 写一个 CSV。
+Add `--viewer` to any of these to watch in a MuJoCo window. The rally also takes `--video logs/return.mp4`. Every run writes a CSV under `logs/`.
 
-### 级别 2 · 在 Isaac Lab 里训练（NVIDIA 显卡）
+### Level 2: training in Isaac Lab
 
 ```bash
 conda create -n env_isaaclab3 python=3.12 -y && conda activate env_isaaclab3
@@ -226,141 +194,133 @@ git clone --branch v3.0.0 --depth 1 https://github.com/isaac-sim/IsaacLab.git ~/
 cd ~/IsaacLab3 && ./isaaclab.sh -i 'rl[rsl-rl],visualizer[kit]' && cd -
 ```
 
-`il.sh` 用 Isaac Lab 的 Python 运行脚本（默认 `~/miniforge3/envs/env_isaaclab3` 和 `~/IsaacLab3`，路径不同时设置 `ISAACLAB_ENV` / `ISAACLAB_DIR`）。第一次打开 Isaac 窗口要编译 RTX 着色器，需要等几分钟。
+`il.sh` runs a script with Isaac Lab's Python. It assumes `~/miniforge3/envs/env_isaaclab3` and `~/IsaacLab3`; set `ISAACLAB_ENV` / `ISAACLAB_DIR` if yours are elsewhere. The first start compiles shaders and takes a few minutes.
 
 ```bash
-# 训练颠球（对打用 --task Rebot-B601-Return-v4）
+# bouncing (the rally is --task Rebot-B601-Return-v4)
 OMNI_KIT_ACCEPT_EULA=YES bash il.sh scripts/train.py --task Rebot-B601-Bounce-v10 --max_iterations 2000
-# 导出成 .onnx + .npz（需要 torch，在 env_isaaclab3 里运行）
+# export to .onnx + .npz (needs torch, so run it in env_isaaclab3)
 python tools/export_actor.py logs/rsl_rl/rebot_b601_bounce/<run>/model_1999.pt deploy/policies/my_bounce_v10
-# 然后像级别 1 一样在 MuJoCo 里运行（在级别 1 的环境里）
+# run it in MuJoCo as in level 1
 python real/deploy_bounce.py --backend mujoco --policy deploy/policies/my_bounce_v10.npz --yes
 ```
 
-训练过程、奖励和随机化见 [docs/05_training.md](docs/05_training.md)。对打策略的文件名里要带 `v4`，`deploy_return.py` 按名字选安全区参数。
+Any config field can be overridden at the end of the train command, for example `env.rewards.apex_event.params.target=0.30` for a higher bounce. [docs/05_training.md](docs/05_training.md) covers the rewards, randomization and PPO settings. A rally policy's file name has to contain `v4`, because `deploy_return.py` picks its safety-zone settings by name.
 
-### 级别 3 · 真机
+### Level 3: the real robot
 
-在级别 1 的环境里再装真机依赖（电机 SDK 要求 Python < 3.12）：
+Install the robot packages into the level 1 environment (the motor SDK needs Python < 3.12) and bring up CAN:
 
 ```bash
 pip install matplotlib pillow imageio imageio-ffmpeg pyrealsense2 "motorbridge>=0.4.9"
-sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开机 / 重插 USB-CAN 之后
+sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # after every boot or USB-CAN replug
 ```
 
-第一次上真机，按顺序：
+First-time setup, in this order:
 
-1. **球拍**：打印并安装（[hardware/README.md](hardware/README.md)）。
-2. **相机**：把 D435i 放在机械臂旁边（[docs/02](docs/02_scene_and_cameras.md)）。
-3. **标定**：用机械臂标外参，`python real/calibrate_cams.py`（[docs/03](docs/03_calibration.md)）。
-4. **拍面调平**：`python real/goto_pose.py --backend real --target bounce --level-check`，然后 `python tools/apply_level_check.py`。
+1. Print and mount the paddle ([hardware/README.md](hardware/README.md)).
+2. Put the D435i next to the arm ([docs/02](docs/02_scene_and_cameras.md)).
+3. Calibrate the camera with the arm: `python real/calibrate_cams.py` ([docs/03](docs/03_calibration.md)).
+4. Level the paddle: `python real/goto_pose.py --backend real --target bounce --level-check`, then `python tools/apply_level_check.py`.
 
-之后用两个终端：**A = 相机**（一直开着），**B = 机械臂**。新策略一律先跑影子模式，手放在急停旁边。
+Then use two terminals, one for the camera (leave it running) and one for the arm. Run every new policy in shadow mode first (`--mode shadow`: the policy runs, the arm holds still) and keep a hand on the emergency stop.
 
-| Demo | 终端 A（相机） | 终端 B（机械臂） |
+| Demo | Camera terminal | Arm terminal |
 |---|---|---|
-| ① 板球平衡 | `python tools/d435_ball_tracker.py --udp 127.0.0.1:9870` | `python real/balance_ball.py --backend real` |
-| ② 颠球 | `python tools/ball_stream.py --show` | `python real/deploy_bounce.py --backend real --policy deploy/policies/bounce_v10_it7996.npz --no-wrist --mode shadow` → 再去掉 `--mode shadow` |
-| ③ 对打（优化中） | `python tools/ball_stream.py --show --volume return` | `python real/deploy_return.py --backend real --policy deploy/policies/return_lob_v4_explore_it4500.npz --mode shadow`（或 `--phantom`：虚拟来球，不需要相机） |
+| Balancing | `python tools/d435_ball_tracker.py --udp 127.0.0.1:9870` | `python real/balance_ball.py --backend real` |
+| Bouncing | `python tools/ball_stream.py --show` | `python real/deploy_bounce.py --backend real --policy deploy/policies/bounce_v10_it7996.npz --no-wrist --mode shadow`, then the same without `--mode shadow` |
+| Rally (WIP) | `python tools/ball_stream.py --show --volume return` | `python real/deploy_return.py --backend real --policy deploy/policies/return_lob_v4_explore_it4500.npz --mode shadow` (or `--phantom` for a virtual ball, no camera) |
 
-注意：
-- 颠球时，`ball_stream.py` 开始的 3 s 拍子上不要有球、手不要在画面里（它在记录空场景）。
-- 板球平衡的跟踪器要找**白色**拍面：贴了黑片就先揭下，或者用腕部相机（`--ball-source wrist`）。
-- 断电、相机被碰、换拍子之后见[故障恢复](docs/troubleshooting.md)。
+Things that catch people out:
 
-## 场景与相机布置
+- `ball_stream.py` records the empty scene during its first 3 s. Keep the ball and your hands out of view until then.
+- The balancing tracker looks for a white paddle. Take the black face sheet off, or use the wrist camera (`--ball-source wrist`).
+- After a power cut, a bumped camera or a new paddle, see [troubleshooting](docs/troubleshooting.md).
 
-![场景布置](docs/images/scene_layout.png)
+## Scene and camera layout
 
-图中所有位置都是**真实的**：机械臂姿态由 URDF 正运动学算出，相机位姿是外参标定的结果。
+![Scene layout](docs/images/scene_layout.png)
 
-| 物体 | 位置（机械臂底座坐标系，m） | 说明 |
+The positions in the figure are measured: arm poses from forward kinematics, camera poses from the calibration.
+
+| Object | Position in the arm base frame (m) | Notes |
 |---|---|---|
-| 拍面中心（颠球 / 平衡初始姿态） | (0.44, 0.00, 0.36) | 拍面水平朝上 |
-| 拍面中心（对打准备姿态） | (0.45, 0.10, 0.35) | 拍面朝人后仰 30° |
-| **D435i 左红外相机** | (0.53, −0.77, 0.51) | 在机械臂**右前方侧放**、横放、几乎水平，朝 +y 看；到拍面中心 0.79 m |
-| 顶部相机（可选） | (0.54, −0.04, 1.28) | 从上往下看 |
-| 人（对打） | x 1.0–1.4，y −0.3–0.4 | 站在机械臂正前方 |
+| Paddle center, balance / bounce pose | (0.44, 0.00, 0.36) | face level, up |
+| Paddle center, rally ready pose | (0.45, 0.10, 0.35) | tilted back 30° toward the player |
+| D435i left IR camera | (0.53, −0.77, 0.51) | front-right of the arm, landscape, almost level, looking along +y, 0.79 m from the paddle |
+| Top camera (optional) | (0.54, −0.04, 1.28) | looking down |
+| Player (rally) | x 1.0–1.4, y −0.3–0.4 | in front of the arm |
 
-**为什么这样放**（详细原理和建议见 [docs/02](docs/02_scene_and_cameras.md)）：
+Stereo error is largest along the line of sight (it grows with distance squared) and small across it. With the camera looking along the robot's y axis, height and forward position come from the image coordinates (1 to 3 mm) and only y comes from depth (10 to 17 mm). Being nearly level with the paddle keeps the whole bounce column and the falling part of a lob in view without the arm in the way, and at 0.75 to 0.8 m the camera still covers a full lob. The camera is placed by eye relative to the arm and table; its exact pose always comes from the arm calibration, which also notices when it has been bumped. [docs/02](docs/02_scene_and_cameras.md) has the details.
 
-1. 双目测距的误差**沿视线方向最大**（∝ 距离²），垂直视线方向很小。视线沿机器人 y 方向，于是**高度 z 和前后 x 由画面里的位置给出**（1–3 mm），只有 y 靠深度（约 10–17 mm）。
-2. 近乎**平视**拍面高度：颠球的整个竖直空间和吊球的下落段都在画面里，不被机械臂挡住。
-3. **看得早 vs 看得准**：深度噪声按距离平方变大，0.75–0.8 m 能覆盖吊球的整段飞行（0.3–0.6 s）。
-4. **不放标记物**：相机以机械臂和桌面为参照摆放，精确位姿一律由机械臂标定给出，被碰了能自动检测 / 引导摆回。
+![Stereo principle](docs/images/stereo_principle.png)
 
-![双目原理](docs/images/stereo_principle.png)
+## Hardware
 
-## 硬件清单
-
-| 类别 | 型号 / 规格 | 数量 | 说明 |
+| Part | Model / spec | Qty | Notes |
 |---|---|---|---|
-| 机械臂 | Seeed reBot Arm B601-RS（6 轴 + 夹爪，RobStride 电机：J1–J3 RS-06，J4–J6 RS-00） | 1 | MIT 模式，USB-CAN 1 Mbps；[Seeed wiki 快速上手](https://wiki.seeedstudio.com/rebot_b601_rs_getting_started/) |
-| 主相机 | Intel RealSense D435i | 1 | 用左右**红外**（全局快门，90 fps）；彩色只在标定时用 |
-| 顶部相机（可选） | 5MP USB 相机，30 fps | 1 | 俯视 |
-| 腕部相机（可选） | 720P USB 相机，30 fps | 1 | 和拍子刚性连接，只在板球平衡里用 |
-| 球拍 | 3D 打印一体件 `paddle_tcp`（Ø150 mm，PLA，约 99 g） | 1 | 装在夹爪的两个 TCP 底座之间，见 [hardware/](hardware/README.md) |
-| 拍面贴片 | 3D 打印哑光黑薄片 `face_sheet_D149_T0.8`（Ø149 × 0.8 mm） | 1 | 让球更好分割 |
-| 标定探针（可选） | 3D 打印 `ball_probe_tcp` + 一个真乒乓球 | 1 | 也可以直接把球用胶带贴在拍面中心 |
-| 五金 | M2.5×12 内六角 + M2.5 螺母 + 平垫圈 | 各 4 | 和官方 XYZ 坐标轴工具同一套 |
-| 乒乓球 | ITTF 40+ 三星球，**橙色** | 1 盒 | 不要用打印的球 |
-| 灯光 | 明亮的白光 LED；红外需要卤素灯 / 自然光 | — | 详见[灯光和背景](docs/02_scene_and_cameras.md#4-灯光和背景) |
-| 标定板（可选） | ChArUco A4（`hardware/calibration/charuco_A4.pdf`） | 1 | 只有顶部相机内参需要 |
+| Arm | Seeed reBot Arm B601-RS (6 axes + gripper; RobStride RS-06 on J1–J3, RS-00 on J4–J6) | 1 | MIT mode over USB-CAN at 1 Mbps, [Seeed wiki](https://wiki.seeedstudio.com/rebot_b601_rs_getting_started/) |
+| Main camera | Intel RealSense D435i | 1 | left/right IR streams (global shutter, 90 fps); color only for calibration |
+| Top camera (optional) | 5 MP USB camera, 30 fps | 1 | looks down |
+| Wrist camera (optional) | 720p USB camera, 30 fps | 1 | fixed to the paddle, balancing only |
+| Paddle | printed one-piece `paddle_tcp`, Ø150 mm, PLA, about 99 g | 1 | between the two gripper TCP bases, see [hardware/](hardware/README.md) |
+| Face sheet | printed matte black `face_sheet_D149_T0.8` | 1 | makes the ball easy to segment |
+| Calibration probe (optional) | printed `ball_probe_tcp` + a ball | 1 | or tape a ball to the paddle center |
+| Fasteners | M2.5×12 socket head, nut, washer | 4 each | same set as the official XYZ axis tool |
+| Balls | ITTF 40+ 3-star, orange | 1 box | not printed balls |
+| Light | bright white LEDs; the IR image also needs a halogen lamp or daylight | | see [lighting](docs/02_scene_and_cameras.md#4-灯光和背景) |
+| ChArUco board (optional) | A4, `hardware/calibration/charuco_A4.pdf` | 1 | only for the top camera's intrinsics |
 
-## 安全须知
+## Safety
 
 > [!WARNING]
-> 颠球和对打策略会让机械臂**快速运动**（关节最高 6 rad/s）。机械臂够得着的范围内不要有人和物品，**手放在急停旁边**。新策略一律先跑**影子模式**（`--mode shadow`），不要关看门狗。每次连续颠球不要太久（J3 会发热）。使用本项目的风险由使用者自行承担。
+> The bouncing and rally policies move the arm fast, up to 6 rad/s at the joints. Keep people and things out of its reach and keep a hand on the emergency stop. Run every new policy in shadow mode first and never disable the watchdog. Keep bouncing sessions short, J3 gets hot. You use this project at your own risk.
 
-## 文档索引
+## Docs
 
-| 文档 | 内容 |
-|---|---|
-| [01 硬件与装配](docs/01_hardware.md) | 机械臂、相机、CAN、球拍安装、夹爪锁定、质量参数 |
-| [02 场景与相机布置](docs/02_scene_and_cameras.md) | **布置图、双目原理、摆放建议、相机参数、灯光** |
-| [03 相机标定](docs/03_calibration.md) | 内参、用机械臂标定外参、拍面调平、相机被碰检测 |
-| [04 视觉检测与 EKF](docs/04_vision_and_ekf.md) | 红外双目找球、三角测量、延迟、BallEKF、回球滤波器 |
-| [05 训练与 Sim2Real](docs/05_training.md) | Isaac Lab 环境、PPO、观测 / 动作 / 奖励、随机化、训练命令 |
-| [Demo 1 板球平衡](docs/demo1_ball_balance.md) | 原理、免外参标定、运行 |
-| [Demo 2 颠球](docs/demo2_ball_bounce.md) | 组成、部署链路、真机步骤 |
-| [Demo 3 对打（优化中）](docs/demo3_table_tennis.md) | 高吊球回球、安全区、训练要点、看门狗、运行 |
-| [故障恢复](docs/troubleshooting.md) | 断电、相机被碰、换拍子 |
-| [3D 打印文件](hardware/README.md) | STL / STEP / 3MF、打印参数、装配 |
-| [已训练的策略](deploy/policies/README.md) | 每个文件是什么 |
+The detailed docs are in Chinese for now.
 
-**PPO 学习笔记**（颠球和对打策略用的训练算法，从零推导）：
+- [01 Hardware and assembly](docs/01_hardware.md): arm, cameras, CAN, paddle mounting, gripper lock, mass properties
+- [02 Scene and cameras](docs/02_scene_and_cameras.md): layout, stereo, placement, camera settings, lighting
+- [03 Calibration](docs/03_calibration.md): intrinsics, arm-based extrinsics, paddle leveling, bump detection
+- [04 Vision and filters](docs/04_vision_and_ekf.md): IR stereo detection, triangulation, latency, BallEKF, rally filter
+- [05 Training](docs/05_training.md): Isaac Lab environments, PPO, observations, rewards, randomization, commands
+- [Demo 1 balancing](docs/demo1_ball_balance.md), [Demo 2 bouncing](docs/demo2_ball_bounce.md), [Demo 3 rally](docs/demo3_table_tennis.md)
+- [Troubleshooting](docs/troubleshooting.md): power loss, bumped camera, new paddle
+- [Print files](hardware/README.md) and [trained policies](deploy/policies/README.md)
+- [AGENTS.md](AGENTS.md): real-robot deployment steps written for coding agents
 
-| 笔记 | 内容 |
-|---|---|
-| [PPO 原理笔记：从策略梯度到 PPO](docs/ppo_notes/01_PPO原理笔记_从策略梯度到PPO.pdf) | 主线：策略梯度 → baseline → 优势函数与 GAE → 重要性采样 → KL 惩罚 / clip（10 页） |
-| [策略梯度的核心：得分函数估计](docs/ppo_notes/02_策略梯度的核心_得分函数估计.pdf) | 用一维高斯的例子把 ∇θ log pθ(x) 讲清楚（6 页） |
-| [PPO 数学概念整理与详细推导（批注版）](docs/ppo_notes/03_PPO数学概念整理与详细推导_批注版.pdf) | 速查表 + 十三步完整推导：策略梯度定理、GAE、TRPO 下界、自然梯度、clip（38 页，带批注） |
+PPO study notes (the algorithm behind the bouncing and rally policies, in Chinese):
 
-## 仓库结构
+- [From policy gradient to PPO](docs/ppo_notes/01_PPO原理笔记_从策略梯度到PPO.pdf): policy gradient, baseline, advantage and GAE, importance sampling, KL penalty and clipping (10 pages)
+- [Score-function estimation](docs/ppo_notes/02_策略梯度的核心_得分函数估计.pdf): ∇θ log pθ(x) worked through with a 1-D Gaussian (6 pages)
+- [PPO math, step by step](docs/ppo_notes/03_PPO数学概念整理与详细推导_批注版.pdf): cheat sheet and full derivation, from the policy gradient theorem to TRPO and clipping (38 pages, annotated)
+
+## Repository layout
 
 ```
 rebot-b601-pingpong/
-├── source/rebot_lab/          核心 Python 包（仿真和真机共用）
-│   ├── spec.py                  唯一的参数来源
-│   ├── tasks/                   Isaac Lab 环境 + PPO 配置（gym 注册名 Rebot-B601-*）
-│   ├── mdp/                     动作（延迟 EMA）、观测、奖励
-│   ├── perception/              BallEKF（ekf.py）、回球滤波器（return_kf.py）、双目找球
-│   ├── balance.py               板球平衡控制律 + 滤波器（纯 numpy）
-│   └── policy_io.py             真机侧对 Isaac Lab 观测 / 动作处理的 numpy 复刻
-├── scripts/                   在 Isaac Lab 里运行的脚本（训练入口 train.py）
-├── real/                      在普通电脑上运行：驱动（MuJoCo / 真机）、三个 demo、标定
-├── tools/                     相机流、标定、导出等工具（不需要 Isaac Lab）
-├── tools_docs/                文档用的图、横幅、README 视频处理
-├── assets/b601_rs/            训练用 URDF 和网格
-├── deploy/policies/           已训练好的策略（.onnx / .npz / .pt）
-├── hardware/                  球拍、探针、底座的 CAD 脚本和打印文件（CERN-OHL-W-2.0）
-├── config/calib_example/      示例相机外参（对打的 MuJoCo / 训练用）
-├── docs/                      文档和图片（ppo_notes/ 是 PPO 学习笔记）
-└── external/                  需要自己 clone 的官方仓库（不在本仓库里）
+├── source/rebot_lab/          shared package (sim and real)
+│   ├── spec.py                  all parameters
+│   ├── tasks/                   Isaac Lab envs + PPO configs (gym ids Rebot-B601-*)
+│   ├── mdp/                     actions, observations, rewards
+│   ├── perception/              BallEKF, rally filter, stereo detection
+│   ├── balance.py               balancing controller and filter (numpy)
+│   └── policy_io.py             numpy copy of the Isaac Lab observation / action code
+├── scripts/                   run inside Isaac Lab (train.py)
+├── real/                      run on a normal PC: drivers, the three demos, calibration
+├── tools/                     camera stream, calibration, export and other tools
+├── tools_docs/                figures and README media
+├── assets/b601_rs/            training URDFs and meshes
+├── deploy/policies/           trained policies (.onnx / .npz / .pt)
+├── hardware/                  paddle, probe and base CAD scripts and print files
+├── config/calib_example/      example camera extrinsics
+├── docs/                      docs, figures, ppo_notes/
+└── external/                  official repos you clone yourself (not part of this repo)
 ```
 
-**改参数的唯一规则**：只改 `source/rebot_lab/spec.py`，然后 `python3 tools/make_urdf.py --task bounce`（或 `return`），最后重新训练。
+Parameters live in `source/rebot_lab/spec.py`. After changing anything about the robot or the paddle there, run `python3 tools/make_urdf.py --task bounce` (or `return`) and retrain.
 
-## 许可证
+## License
 
-代码采用 [Apache-2.0](LICENSE)，`hardware/` 里的打印文件采用 [CERN-OHL-W-2.0](hardware/LICENSE)。机械臂网格和夹爪底座模型来自 Seeed 的 [reBot-DevArm](https://github.com/Seeed-Projects/reBot-DevArm)（CERN-OHL-W-2.0），见 [NOTICE](NOTICE)。这是个人项目，不是 Seeed 官方产品。
+Code is [Apache-2.0](LICENSE) and the print files in `hardware/` are [CERN-OHL-W-2.0](hardware/LICENSE). The arm meshes and the gripper base model come from Seeed's [reBot-DevArm](https://github.com/Seeed-Projects/reBot-DevArm) (CERN-OHL-W-2.0), see [NOTICE](NOTICE). This is a personal project, not an official Seeed Studio product.

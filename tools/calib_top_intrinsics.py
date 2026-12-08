@@ -5,7 +5,7 @@ Print docs/calib/charuco_A4.pdf at 100 % (not "fit to page": the scale bar must 
 be as long across as down), stick it FLAT on a stiff board. The arm can stay folded; nothing else may use the top
 camera (close tools/two_cam_live_view.py first). Then:
 
-    ~/miniforge3/envs/graspnet/bin/python tools/calib_top_intrinsics.py [--square-mm 34.9]
+    python tools/calib_top_intrinsics.py [--square-mm 34.9]
 
 Hold the board under the top camera, 30-60 cm below the lens, or lay it on the table / on boxes (some views TILTED
 20-40 deg towards different sides, propped up on a book: all-flat views cannot separate focal length and distance).

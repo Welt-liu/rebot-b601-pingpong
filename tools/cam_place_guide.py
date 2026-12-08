@@ -13,7 +13,7 @@ Turning and tilting come from the accelerometer, the left-right aim and the posi
 The exact pose afterwards: real/calibrate_cams.py (docs/hardware_recovery.md, C).
 
     ~/miniforge3/envs/env_isaaclab3/bin/python tools/cam_place_guide.py --make   # the outlines (needs MuJoCo)
-    ~/miniforge3/envs/graspnet/bin/python tools/cam_place_guide.py               # live guide (needs the D435i)
+    python tools/cam_place_guide.py               # live guide (needs the D435i)
     ... --test logs/camera/latest_L.png --up 0 -1 0 --out guide.png               # offline check of one image
 
 Keys: q quit | s save the current view + accelerometer to logs/calib/cam_place/.
@@ -35,15 +35,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 TARGET_FILE = ROOT / "logs" / "calib" / "cam_place_target.json"
 # tools/camera_placement.py. Portrait (camera turned 90 deg), tilted up ~10 deg: 84 % of the hit zone in view, lead
-# 0.64 s (10 %: 0.37), sideways noise 13 mm. Landscape (user: portrait is hard to mount) needs more distance for the same
+# 0.64 s (10 %: 0.37), sideways noise 13 mm. Landscape (portrait is hard to mount) needs more distance for the same
 # view: 91 % of the hit zone, last 0.3 s 96 % in view, lead 0.66 s (10 %: 0.41), sideways noise 21 mm
 POS = (0.50, -0.75, 0.55)
 LOOK = (0.70, 0.05, 0.70)
 POS_L = (0.45, -0.95, 0.50)
 LOOK_L = (0.75, 0.05, 0.72)
-# 2026-12-07 (user): the balls come as a NORMAL shot, not a high lob (v4 trained 0.35-1.0 s flights: apex median 1.0 m,
-# p90 1.7 m above the table). For flights 0.3-0.6 s (apex ~0.64 m, ~20 cm above the hand) the camera can stay ~0.75 m
-# out in landscape, level: 90 % of the hit zone, the whole flight in view, sideways noise 15 mm
+# Normal shots instead of high lobs (flights 0.3-0.6 s, apex ~0.64 m, ~20 cm above the hand): the camera can stay
+# ~0.75 m out in landscape, level: 90 % of the hit zone, whole flight in view, sideways noise 15 mm
 POS_FLAT = (0.50, -0.75, 0.55)
 LOOK_FLAT = (0.70, 0.05, 0.55)
 FLIGHT_FLAT = (0.30, 0.60)

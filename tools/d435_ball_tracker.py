@@ -3,11 +3,11 @@
 ping-pong ball, polarity auto) -> triangulation -> EKF (position, velocity, prediction), plus the round paddle face
 (center, normal, tilt), in a GRAVITY-ALIGNED frame measured with the D435i's own accelerometer.
 
-    ~/miniforge3/envs/graspnet/bin/python tools/d435_ball_tracker.py              # window + live numbers
-    ~/miniforge3/envs/graspnet/bin/python tools/d435_ball_tracker.py --headless --seconds 10  # frame-rate check
+    python tools/d435_ball_tracker.py              # window + live numbers
+    python tools/d435_ball_tracker.py --headless --seconds 10  # frame-rate check
     # drop tests: record the raw stream first (no dropped frames), then track it offline frame by frame
-    ~/miniforge3/envs/graspnet/bin/python tools/d435_ball_tracker.py --bag logs/camera/drop1.db3
-    ~/miniforge3/envs/graspnet/bin/python tools/d435_ball_tracker.py --from-bag logs/camera/drop1.db3 --record
+    python tools/d435_ball_tracker.py --bag logs/camera/drop1.db3
+    python tools/d435_ball_tracker.py --from-bag logs/camera/drop1.db3 --record
 
 Threads (so that neither the camera nor the window ever waits):
   librealsense callback  copies every IR pair into a queue (~0.1 ms): the camera never drops a frame because of us
@@ -61,8 +61,8 @@ from rebot_lab.perception.paddle_detector import PaddleDetector  # noqa: E402
 from rebot_lab.perception.stereo_finder import StereoBallFinder, find_on_paddle  # noqa: E402
 
 PADDLE_RADIUS = 0.075  # m, hardware/make_tools.py BLADE_R (Ø150 face)
-# radius of the OUTLINE the camera sees (edge rounding / print tolerance / the first-edge rule): calibrated 2026-12-04
-# so that the black ball resting on the paddle is one ball radius (20 mm) above the detected face (75 mm gave 29 mm)
+# radius of the OUTLINE the camera sees (edge rounding / print tolerance / the first-edge rule): calibrated so that a
+# ball resting on the paddle is one ball radius (20 mm) above the detected face (75 mm gave 29 mm)
 PADDLE_VISIBLE_RADIUS = 0.0733
 
 
@@ -203,7 +203,7 @@ class Tracker:
         if any(np.linalg.norm(d - s_) < 0.025 for s_ in self.mount_spots):
             return False  # a known bright spot next to the face (mount, gripper): rejected only at that 3D point
         if self.learning and lateral >= PADDLE_RADIUS + 0.012 and lateral < 0.25 and abs(h) < 0.10:
-            # 2026-12-05: a spot on the paddle mount 13 cm behind the face center, 3 cm up, was tracked as the ball
+            # e.g. a spot on the paddle mount 13 cm behind the face center, 3 cm up, looks like a ball
             self.mount_spots.append(d.copy())
             print(f"bright spot next to the paddle at {np.round(100 * d, 1)} cm (paddle empty): never a ball",
                   flush=True)
@@ -317,7 +317,7 @@ class Tracker:
 
     def _update_exempt(self):
         """The paddle face (+ the height of a resting ball) is excluded from the background model: a ball lying
-        still on the paddle must never fade into the background (it did before: tracked briefly, then gone)."""
+        still on the paddle must not fade into the background."""
         pad = self.paddle
         if pad is None:
             if self.finder.exempt is not None:

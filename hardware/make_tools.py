@@ -87,10 +87,10 @@ ROOT_RIB_W = 3.0
 BLOCK_END_X = 44.0  # probe: full-height block ends here, then lofts into the rod
 LOFT_END_X = 62.0
 
-# ---- forward-facing paddle (table-tennis returns, 2026-12-06) -----------------------------------------
+# ---- forward-facing paddle (table-tennis returns) -----------------------------------------
 # The same O150 ribbed disc, but STANDING on the tool axis with the playing face toward +X (forward along the forearm):
 # at the bounce home pose it faces the player. (The face-up paddle can only face forward in folded poses 12 deg from
-# the wrist limits, with a one-sided hitting window; see docs/table_tennis_plan.md.)
+# the wrist limits, with a one-sided hitting window; see docs/demo3_table_tennis.md.)
 FWD_FACE_X = 100.0  # playing face plane (tool X), its centre on the tool axis
 FWD_BACK_X = FWD_FACE_X - SKIN_T - RIB_H  # 93.6: rib bottoms (the disc's back)
 FWD_FLARE_X = 66.0  # the neck (same section as the mounting end) widens from here to the disc back

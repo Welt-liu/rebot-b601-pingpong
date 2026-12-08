@@ -1,5 +1,5 @@
 """Batched forward kinematics in torch (GPU) from the same URDF chain as urdf_fk.UrdfChain: the paddle centre / normal
-of many joint vectors at once -- used by the v4 motion-zone wall in the action term (every policy step, every env)."""
+of many joint vectors at once -- used by the motion-zone wall in the action term (every policy step, every env)."""
 
 from __future__ import annotations
 

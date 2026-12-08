@@ -1,11 +1,8 @@
 """Reach task for the reBot B601-RS: move the gripper to a random target pose.
 
-Stage 2 of the learning plan. There is no ball yet, so this task is a cheap way to debug the
-whole sim2real pipeline (joint signs, PD gains, latency, deployment code, safety) before the
-ping-pong task. It deliberately uses the SAME action type, control rate and actuator model that
-the ping-pong policy will use.
-
-Read it top to bottom: Scene -> Commands -> Actions -> Observations -> Events -> Rewards -> Terminations.
+No ball, so this is a cheap way to debug the sim2real pipeline (joint signs, PD gains, latency, deployment code,
+safety) before the ping-pong task. It uses the same action type, control rate and actuator model as the ping-pong
+policy.
 """
 
 from __future__ import annotations
@@ -31,9 +28,7 @@ R = spec.REACH
 EE = SceneEntityCfg("robot", body_names=[spec.EE_LINK])
 
 
-# --------------------------------------------------------------------------------------
-# Scene: the arm bolted to a table (the ground plane is the table top, z = 0)
-# --------------------------------------------------------------------------------------
+# scene: the arm bolted to a table (the ground plane is the table top, z = 0)
 @configclass
 class ReachSceneCfg(InteractiveSceneCfg):
     ground = AssetBaseCfg(prim_path="/World/ground", spawn=sim_utils.GroundPlaneCfg())
@@ -43,9 +38,7 @@ class ReachSceneCfg(InteractiveSceneCfg):
     )
 
 
-# --------------------------------------------------------------------------------------
-# Commands: a random target pose for gripper_end, in the robot base frame
-# --------------------------------------------------------------------------------------
+# commands: a random target pose for gripper_end, in the robot base frame
 @configclass
 class CommandsCfg:
     ee_pose = mdp.UniformPoseCommandCfg(
@@ -64,9 +57,7 @@ class CommandsCfg:
     )
 
 
-# --------------------------------------------------------------------------------------
-# Actions: policy output in [-1, 1] -> joint limits -> EMA smoothing -> (random delay) -> PD
-# --------------------------------------------------------------------------------------
+# actions: policy output in [-1, 1] -> joint limits -> EMA smoothing -> (random delay) -> PD
 @configclass
 class ActionsCfg:
     arm_action = mdp.DelayedEMAJointPositionToLimitsActionCfg(
@@ -80,10 +71,7 @@ class ActionsCfg:
     )
 
 
-# --------------------------------------------------------------------------------------
-# Observations (25 dims). The order here IS the order the real robot must use
-# (see rebot_lab.policy_io.build_reach_obs).
-# --------------------------------------------------------------------------------------
+# observations (25 dims). The order is the order the real robot must use (rebot_lab.policy_io.build_reach_obs).
 @configclass
 class ObservationsCfg:
     @configclass
@@ -104,9 +92,7 @@ class ObservationsCfg:
     policy: PolicyCfg = PolicyCfg()
 
 
-# --------------------------------------------------------------------------------------
-# Events = domain randomization. Each line is a guess about what may differ on the real arm.
-# --------------------------------------------------------------------------------------
+# events = domain randomization. Each line is a guess about what may differ on the real arm.
 @configclass
 class EventCfg:
     # start each episode from a slightly different pose
@@ -148,9 +134,7 @@ class EventCfg:
     )
 
 
-# --------------------------------------------------------------------------------------
-# Rewards
-# --------------------------------------------------------------------------------------
+# rewards
 @configclass
 class RewardsCfg:
     ee_pos = RewTerm(func=mdp.ee_position_error, weight=-0.2, params={"asset_cfg": EE, "command_name": "ee_pose"})
@@ -178,9 +162,7 @@ class CurriculumCfg:
     )
 
 
-# --------------------------------------------------------------------------------------
-# Environment
-# --------------------------------------------------------------------------------------
+# environment
 @configclass
 class ReachEnvCfg(ManagerBasedRLEnvCfg):
     scene: ReachSceneCfg = ReachSceneCfg(num_envs=4096, env_spacing=2.0)

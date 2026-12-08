@@ -1,4 +1,4 @@
-"""Lob rally on the reBot B601-RS with the face-up printed paddle (spec.RETURN, docs/table_tennis_plan.md). One
+"""Lob rally on the reBot B601-RS with the face-up printed paddle (spec.RETURN, docs/demo3_table_tennis.md). One
 incoming ball per episode: the player's lob from 1.5-2 m in front (drag, Magnus, random spin, 0.5-0.8 s flight); the
 paddle, tilted toward the player, meets it with an upward stroke and sends it back on a lob.
 
@@ -206,9 +206,9 @@ class RewardsCfg:
     face = RewTerm(func=mdp.tt_face, weight=1.0, params={"paddle_cfg": PADDLE, "target": R.TARGET})
     pose = RewTerm(func=mdp.joint_pose_l1, weight=-0.2, params={"home": tuple(float(x) for x in R.DEFAULT_JOINT_POS)})
     action_rate = RewTerm(func=mdp.action_rate_l2, weight=-0.01)
-    # v3: gentle (the TCP bases) and frontal
+    # gentle (the TCP bases) and frontal
     paddle_acc = RewTerm(func=mdp.tt_paddle_acc, weight=-0.1, params={"paddle_cfg": PADDLE, "a_free": R.PADDLE_ACC_FREE})
-    # v3: no corner pose, calm after the ball is gone
+    # no corner pose, calm after the ball is gone
     recover = RewTerm(func=mdp.tt_recover, weight=-2.0, params={"home": tuple(float(x) for x in R.DEFAULT_JOINT_POS)})
     window_margin = RewTerm(func=mdp.joint_window_margin, weight=-1.0,
                             params={"limits": R.JOINT_LIMITS.tolist(), "frac": R.WINDOW_MARGIN})

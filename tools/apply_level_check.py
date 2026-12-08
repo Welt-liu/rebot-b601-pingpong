@@ -36,7 +36,8 @@ def main() -> None:
     args = [x for x in sys.argv[1:] if not x.startswith("--")]
     f = Path(args[0]) if args else sorted((ROOT / "logs" / "calib").glob("level_check_*.json"))[-1]
     r = json.loads(f.read_text())
-    cal = json.loads(CAL_FILE.read_text())
+    # first leveling on a new setup: no file yet, the deploys use a zero offset then
+    cal = json.loads(CAL_FILE.read_text()) if CAL_FILE.exists() else {"level_offset_deg": [0.0] * 6}
     q = np.array(r["q_meas"], float)
     d_used = np.array(r["level_offset_d"], float)
     d_file = np.radians(np.array(cal["level_offset_deg"], float))
@@ -58,11 +59,13 @@ def main() -> None:
         print("not written")
         return
     backup = CAL_FILE.with_name(f"{CAL_FILE.stem}_before_level_{time.strftime('%Y%m%d_%H%M%S')}.json")
-    shutil.copy(CAL_FILE, backup)
+    if CAL_FILE.exists():
+        shutil.copy(CAL_FILE, backup)
+    CAL_FILE.parent.mkdir(parents=True, exist_ok=True)
     cal["level_offset_deg"] = [round(float(x), 4) for x in np.degrees(d_new)]
     cal["level_offset_note"] = f"{time.strftime('%Y-%m-%d %H:%M')}: from {f.name} (tools/apply_level_check.py)"
     CAL_FILE.write_text(json.dumps(cal, indent=1))
-    print(f"written: {CAL_FILE} (backup {backup.name})")
+    print(f"written: {CAL_FILE}" + (f" (backup {backup.name})" if backup.exists() else ""))
 
 
 if __name__ == "__main__":

@@ -70,7 +70,7 @@ class StereoBallFinder:
         self.accept_coarse = None
         self._n_acq = 0
 
-    # ---- detectors ------------------------------------------------------------------------------------------
+    # detectors
     def _fine(self, pol: str, bg=None) -> BallDetector:
         # a bright ball has no attached dark shadow in a top-hat: smaller kernel is enough (and cheaper)
         k = 61 if pol == "dark" else 41
@@ -164,7 +164,7 @@ class StereoBallFinder:
             return None
         return hit
 
-    # ---- public ---------------------------------------------------------------------------------------------
+    # public
     def track(self, L: np.ndarray, R: np.ndarray, p_pred: np.ndarray) -> Found | None:
         """Search a window around the predicted ball center p_pred (cam base frame) in both images."""
         uL, v, uR, _ = self.cam.project(p_pred)

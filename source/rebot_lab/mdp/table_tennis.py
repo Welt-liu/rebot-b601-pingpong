@@ -1,4 +1,4 @@
-"""Table-tennis return terms (spec.RETURN, docs/table_tennis_plan.md): the player pushes the ball gently from 1.5-2 m
+"""Table-tennis return terms (spec.RETURN, docs/demo3_table_tennis.md): the player pushes the ball gently from 1.5-2 m
 straight in front, the robot blocks it back with the forward-facing paddle.
 
   BallAeroAction         no policy action: every physics step the air forces on the ball (drag, Magnus, buoyancy)
@@ -42,7 +42,7 @@ def _state(env):
               "hit_now": z().bool(), "ret_now": z().bool(), "miss_now": z().bool(), "hit_vn": z(), "hit_x": z(), "prev_pv": z(3), "end_at": z().long() - 1,
               # running totals for logging / checks (never reset; the flags above are cleared when an env resets)
               "n_hit": z(1).sum(), "n_ret": z(1).sum(), "n_miss": z(1).sum(), "sum_score": z(1).sum(), "n_good": z(1).sum(),
-              # v4: play this ball? (its path crosses the hit zone), the return target (where the player is), shot kind
+              # play this ball? (its path crosses the hit zone), the return target (where the player is), shot kind
               "in_zone": z().bool() | True, "target": z(3), "target_set": False, "kind": z().long()}
         env._tt = st
     return st
@@ -79,9 +79,7 @@ def _fly_to_x(p, v, w, k, km, g, x_stop, direction: float, dt=0.01, t_max=1.2, z
     return pc, tc, crossed
 
 
-# --------------------------------------------------------------------------------------
 # air forces: a zero-dimensional action term (apply_actions runs every physics step)
-# --------------------------------------------------------------------------------------
 class BallAeroAction(ActionTerm):
     cfg: BallAeroActionCfg
 
@@ -121,9 +119,7 @@ class BallAeroActionCfg(ActionTermCfg):
     asset_name: str = "ball"
 
 
-# --------------------------------------------------------------------------------------
 # the player's shot
-# --------------------------------------------------------------------------------------
 def _make_shots(n, dev, ready_face, spawn_x, spawn_y, spawn_dz, aim_dy, aim_dz, spin_max, drag_k, magnus_k,
                 gravity_eff, speed=None, flight_t=None):
     """n random player shots (base frame): start point, start velocity aimed by shooting (drag, Magnus, gravity),
@@ -209,7 +205,7 @@ def _path_crosses(p0, v, w, k, km, g, zone, offset=(0.0, 0.0, 0.0), dt=0.002, t_
 
 def _make_shots_zone(n, dev, ready_face, hit_zone, mix, frontal_dy, out_near, out_far, spawn_x, spawn_y, spawn_dz,
                      flight_t, spin_max, drag_k, magnus_k, gravity_eff, target_z, ball_offset=(0.0, 0.0, 0.0)):
-    """v4 shots: an aim point by kind (0 frontal, 1 anywhere in the hit zone, 2 just outside, 3 clearly out), a lob of
+    """Shots: an aim point by kind (0 frontal, 1 anywhere in the hit zone, 2 just outside, 3 clearly out), a lob of
     random flight time from the player's hand through it (shooting with drag / spin / g), the label "play it" from the
     true path, and the return target = the player's position."""
     U = lambda r, m=n: r[0] + (r[1] - r[0]) * torch.rand(m, device=dev)  # noqa: E731
@@ -253,7 +249,7 @@ def _make_shots_zone(n, dev, ready_face, hit_zone, mix, frontal_dy, out_near, ou
 def reset_incoming_ball_zone(env, env_ids, ready_face, hit_zone, mix, frontal_dy, out_near, out_far, spawn_x, spawn_y,
                              spawn_dz, flight_t, spin_max, drag_k, magnus_k, gravity_eff, target_z,
                              ball_offset=(0.0, 0.0, 0.0), pool_size: int = 65536, ball_cfg: SceneEntityCfg = BALL):
-    """v4 reset: a shot from the pool (made once) with its label (play it or stay calm) and its return target."""
+    """Reset: a shot from the pool (made once) with its label (play it or stay calm) and its return target."""
     st = _state(env)
     ball = env.scene[ball_cfg.name]
     if env_ids is None or isinstance(env_ids, slice):
@@ -284,9 +280,7 @@ def reset_incoming_ball_zone(env, env_ids, ready_face, hit_zone, mix, frontal_dy
     write_root_state(ball, state, env_ids=env_ids)
 
 
-# --------------------------------------------------------------------------------------
 # observation: the ball through the side D435i
-# --------------------------------------------------------------------------------------
 class ReturnBallObservation(ManagerTermBase):
     """(p, v, seen) of the ball, base frame, 7 dims. Two camera frames per policy step (~100 fps) of the TRUE position
     `latency` steps ago, kept only if the ball is in the camera's view (x < vis_x, vis_z[0] < z < vis_z[1]) and the frame
@@ -318,7 +312,7 @@ class ReturnBallObservation(ManagerTermBase):
             self._cam = {k: torch.tensor(cam[k], device=dev, dtype=torch.float32) for k in ("R", "t")}
             self._cam.update({k: float(cam[k]) for k in ("fx", "fy", "cx", "cy", "B", "W", "H")})
         self._margin = torch.zeros(N, device=dev)
-        self._wide = torch.zeros(N, dtype=torch.bool, device=dev)  # v3: a wider generic view (camera moved back)
+        self._wide = torch.zeros(N, dtype=torch.bool, device=dev)  # a wider generic view (camera moved back)
         self._wide_x = torch.ones(N, device=dev)
         self._wide_z = torch.ones(N, device=dev)
         self._rej = torch.zeros(N, dtype=torch.long, device=dev)  # consecutive gated-out frames
@@ -431,12 +425,10 @@ class ReturnBallObservation(ManagerTermBase):
         return torch.cat([p, v, seen.float()[:, None]], -1)
 
 
-# --------------------------------------------------------------------------------------
 # judge (termination term; also the state the rewards read)
-# --------------------------------------------------------------------------------------
 def _return_score(p, v, w, k, km, g, target, std):
     """Where the returned ball crosses the player's plane x = target x (if it gets there above the table). target: a
-    3-tuple or (n, 3) per ball (v4: where the player is)."""
+    3-tuple or (n, 3) per ball (where the player is)."""
     tg = target if torch.is_tensor(target) else torch.tensor(target, device=p.device).expand(p.shape[0], 3)
     pc, _, ok = _fly_to_x(p, v, w, k, km, g, tg[:, 0], direction=+1.0, dt=0.02, t_max=1.2, z_floor=0.0)
     d2 = ((pc[:, 1] - tg[:, 1]) ** 2 + (pc[:, 2] - tg[:, 2]) ** 2)
@@ -444,8 +436,8 @@ def _return_score(p, v, w, k, km, g, target, std):
 
 
 class TableTennisJudge(ManagerTermBase):
-    """post_s (v3): the episode does not end at the miss / return but post_s later, so the policy also learns what to
-    do after the ball is gone (come back calmly) -- on the real arm it kept acting after a miss and twisted."""
+    """post_s: the episode does not end at the miss / return but post_s later, so the policy also learns what to do
+    after the ball is gone (come back calmly); on the real arm it kept acting after a miss and twisted."""
 
     def __call__(self, env, paddle_cfg: SceneEntityCfg, radius: float, paddle_radius: float, target, target_std: float,
                  leave_dist: float = 0.12, miss_margin: float = 0.10, post_s: float = 0.0, ball_cfg: SceneEntityCfg = BALL):
@@ -492,12 +484,10 @@ class TableTennisJudge(ManagerTermBase):
         return (st["end_at"] >= 0) & (steps >= st["end_at"])
 
 
-# --------------------------------------------------------------------------------------
 # rewards
-# --------------------------------------------------------------------------------------
 def tt_hit(env):
     st = _state(env)
-    return (st["hit_now"] & st["in_zone"]).float()  # v4: only balls through the hit zone count (v3: all)
+    return (st["hit_now"] & st["in_zone"]).float()  # only balls through the hit zone count
 
 
 def tt_return(env):
@@ -511,7 +501,7 @@ def tt_miss(env):
 
 
 def tt_stroke(env, v_max: float):
-    """At the hit: the paddle's speed along its face normal (forward-up), 0..1 at v_max (v2: a stroke, not a block)."""
+    """At the hit: the paddle's speed along its face normal (forward-up), 0..1 at v_max."""
     st = _state(env)
     return (st["hit_now"] & st["in_zone"]).float() * (st["hit_vn"].clamp(0.0, v_max) / v_max)
 
@@ -523,7 +513,7 @@ def tt_reach_out(env, ready_x: float, slack: float, span: float = 0.2):
 
 
 def tt_recover(env, home):
-    """v3: after the miss / return (the post-event part of the episode): L1 distance of the joints from the ready pose."""
+    """After the miss / return (the post-event part of the episode): L1 distance of the joints from the ready pose."""
     st = _state(env)
     q = t(env.scene["robot"].data.joint_pos)[:, :6]
     d = (q - torch.tensor(home, device=env.device, dtype=q.dtype)).abs().sum(-1)
@@ -531,7 +521,7 @@ def tt_recover(env, home):
 
 
 def joint_window_margin(env, limits, frac: float):
-    """v3: joints in the outer `frac` of their window (the corner pose of the first real stroke), relative."""
+    """Joints in the outer `frac` of their window (the corner pose), relative."""
     q = t(env.scene["robot"].data.joint_pos)[:, :6]
     L = torch.tensor(limits, device=env.device, dtype=q.dtype)
     m = frac * (L[:, 1] - L[:, 0])
@@ -539,14 +529,14 @@ def joint_window_margin(env, limits, frac: float):
 
 
 def raw_action_excess(env):
-    """v3: the policy's raw actions beyond +-1 (they are clipped there anyway): no bang-bang, smaller extrapolation."""
+    """The policy's raw actions beyond +-1 (they are clipped there anyway): no bang-bang, smaller extrapolation."""
     a = env.action_manager.action
     return ((a.abs() - 1.0).clamp(min=0.0) ** 2).sum(-1)
 
 
 def tt_paddle_acc(env, paddle_cfg: SceneEntityCfg, a_free: float):
-    """v3: the paddle's acceleration above a_free (m/s^2), squared and relative: its inertia is the load on the printed
-    TCP bases (the first real v2 stroke broke one)."""
+    """The paddle's acceleration above a_free (m/s^2), squared and relative: its inertia is the load on the printed
+    TCP bases (a real stroke broke one)."""
     st = _state(env)
     robot = env.scene[paddle_cfg.name]
     vel_w = robot.data.body_link_lin_vel_w if hasattr(robot.data, "body_link_lin_vel_w") else robot.data.body_lin_vel_w
@@ -559,13 +549,13 @@ def tt_paddle_acc(env, paddle_cfg: SceneEntityCfg, a_free: float):
 
 
 def joint_vel_soft(env, limit: float, asset_cfg: SceneEntityCfg = SceneEntityCfg("robot")):
-    """v3: joint speeds above `limit` (rad/s), squared."""
+    """Joint speeds above `limit` (rad/s), squared."""
     dq = t(env.scene[asset_cfg.name].data.joint_vel)[:, :6]
     return ((dq.abs() - limit).clamp(min=0.0) ** 2).sum(-1)
 
 
 def tt_lateral(env, paddle_cfg: SceneEntityCfg, ready_y: float, slack: float, span: float = 0.10):
-    """v3: frontal returns -- the paddle sideways from the ready face beyond `slack` (m), relative to `span`."""
+    """Frontal returns: the paddle sideways from the ready face beyond `slack` (m), relative to `span`."""
     c = paddle_pos_b(env, paddle_cfg)
     return ((c[:, 1] - ready_y).abs() - slack).clamp(min=0.0) / span
 
@@ -630,7 +620,7 @@ def hidden_bias(env, action_name: str = "arm_action"):
 
 
 def tt_calm(env, home):
-    """v4: a ball NOT through the hit zone: L1 distance of the joints from the ready pose (stay / come back)."""
+    """A ball NOT through the hit zone: L1 distance of the joints from the ready pose (stay / come back)."""
     st = _state(env)
     q = t(env.scene["robot"].data.joint_pos)[:, :6]
     d = (q - torch.tensor(home, device=env.device, dtype=q.dtype)).abs().sum(-1)
@@ -638,22 +628,22 @@ def tt_calm(env, home):
 
 
 def tt_zone_out(env, paddle_cfg: SceneEntityCfg, zone, scale: float = 0.03):
-    """v4: the paddle centre outside the motion zone, relative to `scale` m."""
+    """The paddle centre outside the motion zone, relative to `scale` m."""
     return sector_out_dist(paddle_pos_b(env, paddle_cfg), zone) / scale
 
 
 def tt_wall(env, action_name: str = "arm_action"):
-    """v4: the policy pushed a target through the motion-zone wall this step (it was dropped)."""
+    """The policy pushed a target through the motion-zone wall this step (it was dropped)."""
     return env.action_manager.get_term(action_name).wall_hit.float()
 
 
 def zone_violation(env, paddle_cfg: SceneEntityCfg, zone, stop: float):
-    """v4 termination: the paddle centre more than `stop` m outside the motion zone (the deploy aborts there)."""
+    """Termination: the paddle centre more than `stop` m outside the motion zone (the deploy aborts there)."""
     return sector_out_dist(paddle_pos_b(env, paddle_cfg), zone) > stop
 
 
 def tt_tilt(env, paddle_cfg: SceneEntityCfg, normal, free_deg: float, span_deg: float = 10.0):
-    """v4: the face turned more than free_deg from the ready normal (frontal returns, no twisted wrist)."""
+    """The face turned more than free_deg from the ready normal (frontal returns, no twisted wrist)."""
     n = paddle_normal_b(env, paddle_cfg)
     n0 = torch.tensor(normal, device=env.device, dtype=n.dtype)
     ang = torch.rad2deg(torch.acos((n * n0).sum(-1).clamp(-1.0, 1.0)))

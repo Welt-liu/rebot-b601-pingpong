@@ -19,11 +19,7 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 
 
-# 【注】训练完之后的一步：把 checkpoint 里的策略网络导出成真机能用的格式。
-#   ① 只取 actor（策略网络）的权重，critic 真机上不需要
-#   ② 按层号取出各个 Linear 层，层间插 ELU，重建成一个纯 MLP（24 → 256 → 128 → 64 → 6）
-#   ③ 导出 .onnx（输入 "obs"，输出 "actions"），复制一份 .pt，再调用 onnx_to_npz.py 转成 .npz
-#      （real/deploy_bounce.py 用纯 numpy 读 .npz 做推理，真机电脑不用装 PyTorch / onnxruntime）
+# Only the actor is exported; the .npz is read with plain numpy on the robot PC (no torch / onnxruntime there).
 def main() -> None:
     ckpt, out = Path(sys.argv[1]), Path(sys.argv[2])
     sd = torch.load(ckpt, map_location="cpu", weights_only=False)["actor_state_dict"]

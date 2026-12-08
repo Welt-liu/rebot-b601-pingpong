@@ -5,11 +5,11 @@
     ~/miniforge3/envs/env_isaaclab3/bin/python real/deploy_bounce.py --backend mujoco --policy deploy/policies/X.npz --viewer
     ~/miniforge3/envs/env_isaaclab3/bin/python real/deploy_bounce.py --backend mujoco --policy deploy/policies/X.npz --episodes 10
 
-    # real arm (2026-12-06 setup, --cams calib = default): tools/ball_stream.py running in another terminal (D435i
+    # real arm (--cams calib, the default): tools/ball_stream.py running in another terminal (D435i
     # infrared stereo -> ball in the BASE frame from logs/calib/cams_to_base.json); no camera calibration here
-    /usr/bin/python3 real/deploy_bounce.py --backend real --policy deploy/policies/X.npz --mode shadow --no-wrist
-    /usr/bin/python3 real/deploy_bounce.py --backend real --policy deploy/policies/X.npz --no-wrist     # bounce
-    # old setup (--cams tracker): tools/d435_ball_tracker.py --udp 127.0.0.1:9870 (sees the white paddle face, the
+    python real/deploy_bounce.py --backend real --policy deploy/policies/X.npz --mode shadow --no-wrist
+    python real/deploy_bounce.py --backend real --policy deploy/policies/X.npz --no-wrist     # bounce
+    # --cams tracker: tools/d435_ball_tracker.py --udp 127.0.0.1:9870 (sees the white paddle face, the
     # camera -> base transform is measured here with 9 paddle points)
 
 Chain (50 Hz): D435i ball points (camera gravity frame, exposure time stamps) -> camera-to-base transform (measured
@@ -20,7 +20,7 @@ policy -> EMA joint targets (same as Isaac Lab) -> driver (spline playback, fric
 Leveling: the real paddle's orientation differs from the model's by the joint zero errors and the mounting (the
 camera measured 8.9 deg at home where the model with gravity sag says ~6). That difference is measured once at home
 and turned into a joint offset d on joints 4 / 6: the policy sees q + d and the motors get target - d, so the policy
-lives in the model's world. (The gravity sag itself is NOT compensated: the policy was trained with it.)
+lives in the model's world. (The gravity sag itself is not compensated: the policy was trained with it.)
 
 Safety: the policy's joint window (spec.BOUNCE.JOINT_LIMITS), target rate cap (= training), the ball must be seen
 (lost > 0.3 s, below the paddle or > 25 cm away -> back to home), Ctrl+C -> home -> rest pose -> motors off.
@@ -87,9 +87,7 @@ class Model:
         return d
 
 
-# =====================================================================================================================
 # camera -> robot base, and paddle leveling
-# =====================================================================================================================
 def move_and_hold(arm, src, now_fn, q_to, seconds: float, q_from=None):
     """Minimum-jerk move to q_to, hold, and collect (tracker pad_c, pad_n, measured q) over the last 60 %."""
     q_from = np.asarray(arm._target if q_from is None else q_from, float).copy()
@@ -168,9 +166,7 @@ def load_cal(cal):
     return rot_z(np.radians(cal["yaw_deg"])), np.array(cal["t"]), np.radians(np.array(cal["level_offset_deg"]))
 
 
-# =====================================================================================================================
 # the bounce loop
-# =====================================================================================================================
 class Bouncer:
     def __init__(self, arm, src, now_fn, policy, model: Model, cal, a, log=None):
         self.arm, self.src, self.now, self.policy, self.model, self.a, self.log = arm, src, now_fn, policy, model, a, log
@@ -534,7 +530,6 @@ class Bouncer:
                 "apex_std": float(np.std(apex)) if apex else 0.0, "reason": reason}
 
 
-    # ---------------------------------------------------------------------------------------------------------------
     def relay(self, total_s: float, shadow: bool, sim=None) -> dict:
         """Catch -> center -> launch -> bounce -> (ball back on the paddle) -> catch ... for total_s seconds.
 
@@ -552,7 +547,7 @@ class Bouncer:
         Jp = bb.tilt_jacobian(self.model.ik, q_level)
         a = self.a
         # i_max 0.25 (balance_ball: 0.17 = 2.5 deg with ki 1.5): a ball that came to rest in the texture of the printed
-        # face needs ~2.5-6 deg to roll out of it (2026-12-06: stuck 2.3 cm off-center at 1.8 deg for 48 s)
+        # face needs ~2.5-6 deg to roll out of it (observed: stuck 2.3 cm off-center at 1.8 deg for 48 s)
         gains = BalanceGains(kp=4.0, kd=3.5, ki=1.5, i_max=0.25, max_tilt=np.radians(8.0), act_delay=0.04)
         ctrl = BallPlateController(gains, sigma_meas=0.006, q_acc=0.3)
         self.flush()
@@ -589,7 +584,7 @@ class Bouncer:
                     state, t_state = "wait", now()
                     print(f"[{now() - t_end + total_s:6.1f} s] ball lost -> wait", flush=True)
                 else:
-                    # hand over a ball RESTING within 3 cm of the center (v7+ were trained to launch a resting ball
+                    # hand over a ball RESTING within 3 cm of the center (the policy was trained to launch a resting ball
                     # anywhere within +-4 cm). "Resting" from the RAW wrist positions (spread < 6 mm over 0.5 s): the
                     # filter's velocity is fooled when the ball sticks in the face texture (it expects the tilt to
                     # move it: showed 4.8 cm/s for a ball that did not move at all), and a resting ball is often not
@@ -723,7 +718,6 @@ def run_relay(bouncer: Bouncer, a, sim, shadow: bool) -> dict:
     return total
 
 
-# =====================================================================================================================
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--backend", choices=["mujoco", "real"], default="mujoco")

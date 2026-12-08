@@ -1,8 +1,8 @@
 """Catch-and-balance with the printed paddle on the reBot B601-RS.
 
-A ball is dropped from 10-30 cm above the paddle (+-4 cm off center). v3 trains with the full loop latency
-(camera 0-80 ms, command 0-30 ms), tracker noise, dropouts and calibration bias (spec.CATCH). The arm must absorb the bounces and keep
-the ball resting on the face, near the center, for the whole episode. It must NOT bounce the ball actively.
+A ball is dropped from 10-30 cm above the paddle (+-4 cm off center). Training uses the full loop latency (camera
+0-80 ms, command 0-30 ms), tracker noise, dropouts and calibration bias (spec.CATCH). The arm must absorb the bounces
+and keep the ball resting on the face, near the center, for the whole episode. It must not bounce the ball actively.
 
 Everything the robot sees and does is the same as in the bounce task (24-dim observation, EMA joint targets,
 MIT PD), so the same deploy chain runs this policy. What changes:
@@ -41,8 +41,8 @@ class CatchRewardsCfg:
     )
     ball_speed = RewTerm(func=mdp.ball_speed_rel_paddle, weight=-0.5, params={"paddle_cfg": PADDLE})
     tilt = RewTerm(func=mdp.paddle_tilt, weight=-0.5, params={"paddle_cfg": PADDLE})
-    # v2: v1 (drift -2, no pose term) caught perfectly but then parked the paddle 13 cm low and sideways in a twisted
-    # pose with joint5 pinned at its window limit. Anchor the arm to the home pose so it absorbs the drop and comes back.
+    # anchor the arm to the home pose: without it the policy caught the ball but parked the paddle 13 cm low and
+    # sideways in a twisted pose with joint5 pinned at its window limit
     drift = RewTerm(func=mdp.paddle_drift, weight=-4.0, params={"home": PADDLE_HOME, "paddle_cfg": PADDLE})
     pose = RewTerm(func=mdp.joint_deviation_l1, weight=-0.3)
     action_rate = RewTerm(func=mdp.action_rate_l2, weight=-0.01)
@@ -68,7 +68,7 @@ class CatchEnvCfg(BounceEnvCfg):
         # small random kicks to the ball: also hit a ball resting on the paddle (air flow, vibration, spin)
         self.events.ball_push.params["velocity_range"] = {"x": (-0.03, 0.03), "y": (-0.03, 0.03)}
         self.actions.arm_action.target_bias_std = C.TARGET_BIAS_STD
-        # v3: camera -> policy latency / noise / dropout / calibration bias, and policy -> motor latency (spec.CATCH)
+        # camera -> policy latency / noise / dropout / calibration bias, and policy -> motor latency (spec.CATCH)
         self.observations.policy.ball.params = {
             "delay_range": C.BALL_OBS_DELAY_STEPS,
             "pos_noise_std": C.BALL_POS_NOISE,

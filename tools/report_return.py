@@ -16,8 +16,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 from plot_training import load_scalars  # noqa: E402
 
 PY = sys.executable
-VMAX = {"lob_v2_stroke": 1.2}  # stroke reward cap (m/s) per run; v3+: spec.RETURN.STROKE_V_MAX = 0.8
-PLAYED = {"lob_v4_zone": 0.71, "lob_v4_explore": 0.71}  # v4: share of the training shots whose path crosses the hit zone (the [shots] lines)
+VMAX = {"lob_v2_stroke": 1.2}  # stroke reward cap (m/s) per run; default spec.RETURN.STROKE_V_MAX = 0.8
+PLAYED = {"lob_v4_zone": 0.71, "lob_v4_explore": 0.71}  # share of the training shots whose path crosses the hit zone (the [shots] lines)
 
 
 def main() -> None:
@@ -29,7 +29,7 @@ def main() -> None:
 
     def avg(tag, k=1.0):
         return float(np.mean(np.array(S[tag][1])[m]) * k) if tag in S else float("nan")
-    pf = PLAYED.get(name, 1.0)  # v4: hit / return / miss are counted for the played balls only
+    pf = PLAYED.get(name, 1.0)  # hit / return / miss are counted for the played balls only
     hit = avg("Episode_Reward/hit", 2.0) / pf
     out = {"hit": hit, "score": avg("Episode_Reward/returned", 0.4) / pf, "miss": avg("Episode_Reward/miss", -2.0) / pf,
            "stroke_v": avg("Episode_Reward/stroke", 2.0 / 0.5 * VMAX.get(name, 0.8)) / max(hit, 0.05),

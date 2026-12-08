@@ -5,8 +5,8 @@ The camera moves with the paddle, so the face is always at the same place in the
 position IS its position relative to the paddle -- no paddle detection per frame, no extrinsics, and the background
 is always the light-grey face (an orange / yellow ball is found by colour; a black ball by darkness).
 
-    ~/miniforge3/envs/graspnet/bin/python tools/wrist_ball_cam.py --udp 127.0.0.1:9873      # window + UDP
-    ~/miniforge3/envs/graspnet/bin/python tools/wrist_ball_cam.py --headless --seconds 10   # rate check
+    python tools/wrist_ball_cam.py --udp 127.0.0.1:9873      # window + UDP
+    python tools/wrist_ball_cam.py --headless --seconds 10   # rate check
 
 UDP message per frame (JSON): t (host time of the exposure ~ grab time - --latency-ms), found, px (u, v), r_px,
 face (ellipse of the face in the image). The controller (real/balance_ball.py --ball-source wrist) maps pixels to

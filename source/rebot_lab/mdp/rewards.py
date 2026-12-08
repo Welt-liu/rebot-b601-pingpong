@@ -1,4 +1,4 @@
-"""Reach rewards (written out explicitly so you can read exactly what is being optimized)."""
+"""Reach rewards."""
 
 from __future__ import annotations
 

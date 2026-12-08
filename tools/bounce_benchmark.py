@@ -33,10 +33,9 @@ CONDITIONS = [
 ]
 
 
-# 2026-12-06 setup (tools/ball_stream.py -> --cams calib): D435i level from the side, measured stereo errors, the
-# ping-pong ball's real free-fall acceleration; then the UNKNOWN true level: gravity tilt of the base frame (deg toward
-# +x / +y) and an error of the stored joint leveling offset (joint 4, deg). The ball said +0.7 deg along x, the D435i
-# IMU -1.8 deg along y; the leveling offset's error is unknown.
+# tools/ball_stream.py setup (--cams calib): D435i level from the side, measured stereo errors, the ball's real
+# free-fall acceleration. The true level is unknown, so tilt conditions sweep the base-frame gravity tilt (deg toward
+# +x / +y) and the joint 4 leveling offset error (deg). Measured: +0.7 deg along x (ball), -1.8 deg along y (D435i IMU).
 NEW_CAM = ("--cams calib --sim-cam-pos 0.466 -0.565 0.488 --sim-stereo-scale 0.983 --sim-ray-noise-mm 14 "
            "--sim-ball-geff 9.59")
 TILT_CONDITIONS = [

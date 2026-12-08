@@ -27,9 +27,9 @@ match the white one.
          exposure / gain (keys e/E, g/G). The infrared image has no colour: the ball is only visible by being
          darker or brighter than what is behind it.
 
-    ~/miniforge3/envs/graspnet/bin/python tools/two_cam_live_view.py
-    ~/miniforge3/envs/graspnet/bin/python tools/two_cam_live_view.py --d435 ir
-    ~/miniforge3/envs/graspnet/bin/python tools/two_cam_live_view.py --d435-dist 0.65 --d435-height 0.20 --top-height 0.95 --top-hfov 70
+    python tools/two_cam_live_view.py
+    python tools/two_cam_live_view.py --d435 ir
+    python tools/two_cam_live_view.py --d435-dist 0.65 --d435-height 0.20 --top-height 0.95 --top-hfov 70
 
 Keys: o overlays on/off | a top overlay: actual (found paddle) / plan | i D435i colour / infrared |
       e/E infrared exposure -/+ | g/G infrared gain -/+ | r D435i rotation (auto / 0 / 90 / -90 / 180) |

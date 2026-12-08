@@ -42,7 +42,7 @@ from rebot_lab.urdf_fk import UrdfChain  # noqa: E402
 R4 = spec.RETURN_V4
 G = 9.59  # effective gravity of a table-tennis ball (buoyancy, added mass)
 K_DRAG = 0.13
-SIGMA = np.array([0.003, 0.016, 0.004])  # m per base axis: the new D435i looks along +y (docs/table_tennis_plan.md 2e)
+SIGMA = np.array([0.003, 0.016, 0.004])  # m per base axis: the new D435i looks along +y (docs/02_scene_and_cameras.md)
 X_HAND = 1.2  # m: the player's hand plane for the extrapolation
 OUT = ROOT / "logs" / "throws"
 

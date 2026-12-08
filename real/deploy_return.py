@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Lob rally (spec.RETURN, docs/table_tennis_plan.md): the player lobs the ball from 1.5-2 m in front, the policy meets
+"""Lob rally (spec.RETURN, docs/demo3_table_tennis.md): the player lobs the ball from 1.5-2 m in front, the policy meets
 it with the face-up paddle tilted toward the player and sends it back. MuJoCo and the real arm run the SAME code.
 
     # MuJoCo: the player's lobs with drag / spin, the side D435i as measured (frustum, noise along its ray, latency)
     ~/miniforge3/envs/env_isaaclab3/bin/python real/deploy_return.py --backend mujoco --policy deploy/policies/X.npz --balls 30
     # real arm: tools/ball_stream.py --volume return running in another terminal
-    /usr/bin/python3 real/deploy_return.py --backend real --policy deploy/policies/X.npz --mode shadow   # arm still
-    /usr/bin/python3 real/deploy_return.py --backend real --policy deploy/policies/X.npz                 # rally
+    python real/deploy_return.py --backend real --policy deploy/policies/X.npz --mode shadow   # arm still
+    python real/deploy_return.py --backend real --policy deploy/policies/X.npz                 # rally
     # real arm, NO ball and no camera: a phantom lob (training distribution) the arm really strokes at
-    /usr/bin/python3 real/deploy_return.py --backend real --policy deploy/policies/X.npz --phantom --balls 3
+    python real/deploy_return.py --backend real --policy deploy/policies/X.npz --phantom --balls 3
 
 Per ball: hold the ready pose; the policy starts when the filter has seen the ball (2 frames) coming toward the robot;
 it stops (smoothly back to the ready pose) once the ball touched the paddle (+0.1 s), passed it, or was lost.
@@ -74,9 +74,7 @@ def path_out(p, v, zone, offset=(0.0, 0.0, 0.0), g=9.6, k=0.13, t_max=1.2, dt=0.
     return best
 
 
-# ---------------------------------------------------------------------------------------------------------------------
 # MuJoCo: the player's lob and the air forces (same model as the training's mdp/table_tennis.py)
-# ---------------------------------------------------------------------------------------------------------------------
 def _accel(v, w, k, km, g):
     a = -k * np.linalg.norm(v) * v + km * np.cross(w, v)
     a[2] -= g
@@ -112,7 +110,7 @@ def make_shot(rng, aim_y=None, aim_z=None, flight_t=None):
 
 
 def make_shot_zone(rng, kinds=None, flight=None):
-    """v4: the training's shot mix (spec.RETURN_V4.SHOT_MIX): frontal / anywhere in the hit zone / just outside / out.
+    """The training's shot mix (spec.RETURN_V4.SHOT_MIX): frontal / anywhere in the hit zone / just outside / out.
     kinds: only these kinds (e.g. (0,) = frontal); flight: (lo, hi) s instead of the training range."""
     U = lambda r: rng.uniform(*r)  # noqa: E731
     Z = R.HIT_ZONE
@@ -161,7 +159,7 @@ def make_shot_zone(rng, kinds=None, flight=None):
 
 
 def shot_plays(shot) -> bool:
-    """v4 label of any shot: its true path (drag, spin) crosses the hit zone."""
+    """Label of any shot: its true path (drag, spin) crosses the hit zone."""
     p, v = shot["p0"].copy(), shot["v0"].copy()
     for _ in range(800):
         a = _accel(v, shot["w"], shot["k"], shot["km"], shot["g"])
@@ -202,7 +200,6 @@ def launch(sim, shot):
     sim.pre_step = air_forces(sim, shot)
 
 
-# ---------------------------------------------------------------------------------------------------------------------
 class Rally:
     def __init__(self, arm, src, now_fn, policy, model: Model, d, a, log=None):
         self.arm, self.src, self.now, self.policy, self.model, self.d, self.a, self.log = arm, src, now_fn, policy, model, d, a, log
@@ -267,7 +264,7 @@ class Rally:
                 if v[0] < -0.3 and np.linalg.norm(v) < 6.0:  # coming toward the robot, at a plausible speed
                     if not hasattr(R, "HIT_ZONE"):
                         break
-                    # v4: play it only if its predicted path comes near the safe hitting zone -- decided once
+                    # play it only if its predicted path comes near the safe hitting zone (decided once)
                     if not seen_coming:
                         seen_coming = True
                         min_out = path_out(pk, v, R.HIT_ZONE, R.BALL_OFFSET, g=self.kf.g)
@@ -286,7 +283,7 @@ class Rally:
         aborted, wall_hits, last_ok = None, 0, self.ema.prev_target.copy()
         while now() - t_run < 1.5:
             qv, dq = self.state_q()
-            # ---- watchdog (v3, after the broken TCP base): a joint far behind its command (motor fault / blocked)
+            # ---- watchdog: a joint far behind its command (motor fault / blocked)
             # or too fast -> stop the stroke, back to the ready pose slowly, end the session
             stats["max_dq"] = np.maximum(stats["max_dq"], np.abs(dq))
             stats["c"].append(self.model.paddle(qv)[0])
@@ -294,7 +291,7 @@ class Rally:
             err = (sent + self.d) - qv if sent is not None else np.zeros(6)
             lag = np.abs(err)
             stats["max_lag"] = np.maximum(stats["max_lag"], lag)
-            # lost control = far behind AND moving away from the command (the real v2 stroke: J4 99 deg behind and
+            # lost control = far behind AND moving away from the command (e.g. J4 99 deg behind and
             # falling), or very far behind. A fast normal stroke lags ~30 deg on J4 while catching up (MuJoCo)
             away = (lag > np.radians(20)) & (err * dq < 0)
             n_lag = n_lag + 1 if np.any(away) or np.any(lag > np.radians(50)) else 0
@@ -339,8 +336,8 @@ class Rally:
             if t_touch is not None and now() - t_touch > 0.10:
                 why = "touched"
                 break
-            if p[0] < c[0] - 0.03 or dn < -0.03 or p[2] < 0.05:  # behind / under the face: done (v3: the policy
-                why = "passed"                                    # never saw these states; on the real arm it twisted)
+            if p[0] < c[0] - 0.03 or dn < -0.03 or p[2] < 0.05:  # behind / under the face: done (the policy
+                why = "passed"                                    # never saw these states; the real arm twisted there)
                 break
             if np.any(np.abs(raw) > 5.0):  # far outside what training produced (p95 2.4): the policy is guessing
                 self.safety_stop = f"policy output out of range (raw {np.round(raw, 1).tolist()})"
@@ -552,7 +549,6 @@ def attach_video(sim, path: Path, slowmo: int) -> None:
     sim.tick = tick
 
 
-# ---------------------------------------------------------------------------------------------------------------------
 def main() -> None:
     global R
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

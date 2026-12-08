@@ -5,7 +5,7 @@ ChArUco = chessboard whose white squares carry ArUco markers: every inner corner
 board is partly outside the image or covered by a hand still count. 7 x 5 squares, DICT_4X4_50, on A4 landscape,
 drawn at exactly 300 dpi:
 
-    ~/miniforge3/envs/graspnet/bin/python tools/make_charuco_board.py
+    python tools/make_charuco_board.py
 
 Writes docs/calib/charuco_A4.pdf (print at 100 %, NOT "fit to page"), charuco_A4.png and charuco_board.json (board
 definition read by the calibration). A 100 mm scale bar is printed under the board to check the print scale; the

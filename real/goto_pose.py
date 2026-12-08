@@ -10,10 +10,10 @@
     # 4) bounce pose, paddle face leveled (closed loop on the measured joints), then record the D435i (infrared
     #    90 Hz stereo by default, --record-d435 color for colour) + the top camera (tools/two_camera_capture.py +
     #    tools/two_cam_coverage.py), as many times as wanted, all in this terminal
-    /usr/bin/python3 real/goto_pose.py --backend real --record 25
+    python real/goto_pose.py --backend real --record 25
     # 5) bounce pose, face levelled, then find the TRUE level with the ball (keys w/s/a/d raise the side it rolls
     #    to by 0.1 deg) or compare the shown tilt with a spirit level on the face
-    /usr/bin/python3 real/goto_pose.py --backend real --level-check
+    python real/goto_pose.py --backend real --level-check
 
 Safety:
   * the arm must START at the zero pose (all joints within --zero-tol of 0 rad, the SDK's folded rest pose);

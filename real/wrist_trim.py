@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Move the point where the ball is held (wrist-camera mode) by a few millimetres on the paddle.
 
-    /usr/bin/python3 real/wrist_trim.py --move-mm -15 5     # 15 mm toward the arm, 5 mm to the (robot's) left
+    python real/wrist_trim.py --move-mm -15 5     # 15 mm toward the arm, 5 mm to the (robot's) left
 
 Paddle frame: +x toward the tip (away from the arm), +y to the robot's left. The controller holds the ball where its
 wrist-camera pixel equals ball_ref_px (logs/camera/wrist_face.json); this shifts that reference by the pixel image of

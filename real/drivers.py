@@ -33,10 +33,10 @@ from rebot_lab import spec  # noqa: E402
 from rebot_lab.policy_io import FiniteDiffVelocity  # noqa: E402
 
 
-# Joint friction identified on the real arm (2026-12-05, carry run, tools/servo_report.py data): MIT torque needed
-# beyond kp/kd tracking = Fc tanh(v / 0.03) + Fv v. Without compensation the joints stick until the position error
-# has built up enough spring torque and then slip (j3/j4: ~0.2 deg steps at ~3 Hz; j1: stuck ~0.3 s at every
-# direction reversal) -- the arm visibly moves in small steps.
+# Joint friction identified on the real arm (tools/servo_report.py data): MIT torque needed beyond kp/kd
+# tracking = Fc tanh(v / 0.03) + Fv v. Without compensation the joints stick until the position error
+# builds up enough spring torque, then slip (j3/j4: ~0.2 deg steps at ~3 Hz; j1: stuck ~0.3 s at each
+# direction reversal).
 FRICTION_C = spec.JOINT_FRICTION_C  # Nm (Coulomb)
 FRICTION_V = spec.JOINT_FRICTION_V  # Nm s/rad (viscous, beyond the kd feed-forward)
 FRICTION_V_EPS = 0.03  # rad/s: smooth sign change (no torque jump at a reversal)
@@ -67,12 +67,12 @@ def _ramp_step(sent: np.ndarray, goal: np.ndarray, v: np.ndarray, dt: float):
 
 
 class SplinePlayer:
-    """Joint targets arrive at ~50 Hz from Python; the motor loop runs at 200 Hz. Playing them back as straight
-    ramps makes the velocity jump every 20 ms (and stop when a command comes a few ms late): with MIT kd = 10 on
-    the big joints those velocity steps are torque steps -- the arm moves in small jerks. Here the targets are a
-    C1 curve instead (non-uniform Catmull-Rom: position AND velocity continuous), played back `delay` behind real
-    time so the next point is normally already there; if a command is late the curve is continued with its last
-    velocity for a moment. The velocity feed-forward is the curve's derivative."""
+    """Smooth playback of 50 Hz joint targets on the 200 Hz motor loop.
+
+    Straight ramps make the velocity jump every 20 ms (and stop when a command is a few ms late); with MIT kd = 10
+    on the big joints that is a torque step and the arm jerks. Instead the targets form a C1 curve (non-uniform
+    Catmull-Rom), played back `delay` behind real time. A late command continues the curve at its last velocity
+    for a moment. The velocity feed-forward is the curve's derivative."""
 
     def __init__(self, n: int, delay: float = 0.03, max_speed: float = 1.5):
         from collections import deque
@@ -126,7 +126,7 @@ class BaseDriver:
         self._next_tick: float | None = None
         self.overruns = 0
 
-    # --- to implement -------------------------------------------------------------------
+    # to implement
     def start(self) -> None: ...
     def state(self) -> tuple[float, np.ndarray, np.ndarray]: ...
     def command(self, q_target: np.ndarray) -> None: ...
@@ -135,14 +135,15 @@ class BaseDriver:
     def stop_recording(self) -> list[tuple]: ...
     def shutdown(self) -> None: ...
 
-    # --- shared -------------------------------------------------------------------------
+    # shared
     def _clamp(self, q: np.ndarray) -> np.ndarray:
         return np.clip(np.asarray(q, dtype=float), self.joint_limits[:, 0], self.joint_limits[:, 1])
 
     def ramp_to(self, q_goal: np.ndarray, max_vel: float = 0.4) -> None:
-        """Minimum-jerk move from the last commanded pose to q_goal; peak joint speed = max_vel. (Not from the
-        MEASURED pose: under gravity the arm sags a few degrees below its target, and starting the ramp there made
-        the setpoint jump by that much -- a jolt at the start of every move.)"""
+        """Minimum-jerk move from the last commanded pose to q_goal; peak joint speed = max_vel.
+
+        Starts from the commanded pose, not the measured one: under gravity the arm sags a few degrees,
+        and starting there would jump the setpoint at the start of every move."""
         q0 = getattr(self, "_target", None)
         if q0 is None:
             _, q0, _ = self.state()
@@ -160,9 +161,7 @@ class BaseDriver:
             self.tick()
 
 
-# =========================================================================================
 # Real robot
-# =========================================================================================
 def _load_sdk_rebotarm_class(sdk_root: Path):
     """Load RebotArm from the SDK *file* instead of the package.
 
@@ -179,7 +178,7 @@ def _load_sdk_rebotarm_class(sdk_root: Path):
 
 class RealRebotDriver(BaseDriver):
     """MIT mode: the motor itself runs tau = kp*(q_des - q) + kd*(0 - dq) at a high rate, which is what
-    the ImplicitActuator in Isaac Lab simulates. We only stream q_des from a background thread."""
+    the ImplicitActuator in Isaac Lab simulates. Only q_des is streamed, from a background thread."""
 
     def __init__(
         self,
@@ -208,14 +207,13 @@ class RealRebotDriver(BaseDriver):
         self._rows: list[tuple] | None = None
         self.glitches = 0
         self._started = False
-        # velocity feed-forward: each new target is reached by a linear ramp over one control period and the ramp's
-        # velocity is sent with it (MIT: tau = kp (q_d - q) + kd (dq_d - dq)). Without it dq_d = 0 and the kd term
-        # BRAKES every commanded motion: with the SDK gains (kd / kp ~ 0.1 s on the wrist) the joint lags ~0.1 s.
+        # Velocity feed-forward: each new target is reached by a linear ramp over one control period and the ramp's
+        # velocity is sent with it (MIT: tau = kp (q_d - q) + kd (dq_d - dq)). With dq_d = 0 the kd term
+        # brakes every motion: with the SDK gains (kd / kp ~ 0.1 s on the wrist) the joint lags ~0.1 s.
         self.vel_ff = False
         self._v = np.zeros(spec.NUM_JOINTS)
-        # spline playback of the 50 Hz targets (see SplinePlayer), ON from the start: without it every move
-        # (also ramp_to to the start pose) reaches each new target within one 5 ms loop step and then stands still
-        # for 15 ms -- with the kd term braking, the motors visibly move in 50 Hz steps
+        # Spline playback of the 50 Hz targets (see SplinePlayer), on by default. Without it each move reaches
+        # the new target within one 5 ms loop step and then stands still for 15 ms (visible 50 Hz stepping).
         self.smooth = True
         self.cmd_log: list | None = None  # (time, target) of every command() while recording
         self.log_torque = False  # servo log rows also carry each motor's torque (Nm) and rotor temperature (C)
@@ -370,9 +368,7 @@ class RealRebotDriver(BaseDriver):
             print(f"[driver] disabled. loop overruns={self.overruns} bad readings={self.glitches}")
 
 
-# =========================================================================================
 # MuJoCo stand-in
-# =========================================================================================
 class MujocoDriver(BaseDriver):
     """Official RS MuJoCo model driven like a MIT motor: tau = kp*(q_des - q) - kd*dq, clipped at the
     motor peak torque. kd is applied as joint damping so MuJoCo integrates it implicitly (stable)."""

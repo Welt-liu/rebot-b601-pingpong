@@ -2,8 +2,8 @@
 """Record the D435i (infrared stereo 90 fps, or colour 60 fps) and the top USB camera at the same time, with the
 ball found in every frame.
 
-    ~/miniforge3/envs/graspnet/bin/python tools/two_camera_capture.py --seconds 25            # D435i infrared 90 Hz
-    ~/miniforge3/envs/graspnet/bin/python tools/two_camera_capture.py --seconds 25 --d435 color
+    python tools/two_camera_capture.py --seconds 25            # D435i infrared 90 Hz
+    python tools/two_camera_capture.py --seconds 25 --d435 color
     python3 tools/two_cam_coverage.py            # analyse the newest recording (heights, detection rates, latency)
 (normally started by real/goto_pose.py --backend real --record 25, which first levels the paddle)
 

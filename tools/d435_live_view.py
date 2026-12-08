@@ -7,7 +7,7 @@ the stereo-consistent ball (epipolar line + size matching its distance) in red w
 shadow is split off (sharper rim = ball, shadow direction learned) and drawn in blue. Raw frames
 are saved every 3 s to logs/camera/latest_[LR].png.
 
-    ~/miniforge3/envs/graspnet/bin/python tools/d435_live_view.py          # any env with pyrealsense2 + opencv
+    python tools/d435_live_view.py          # any env with pyrealsense2 + opencv
 
 Keys: g grab background (ball out of view!) | c show all candidates | e emitter | + / - exposure | ] / [ gain |
       d ball detection | b bright/dark ball | s save raw pair | q quit

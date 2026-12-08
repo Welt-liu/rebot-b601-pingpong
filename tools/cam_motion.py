@@ -12,7 +12,7 @@ mostly a ~2.5 cm shift). Both are measured, with the infrared stereo pair:
   4. accepted only if >= 10 tiles and >= 40 % of them agree within 1.5 px; otherwise "unknown" (never a guess)
 The corrected extrinsics (base -> camera now) follow from the calibrated ones: corrected_pose().
 
-    ~/miniforge3/envs/graspnet/bin/python tools/cam_motion.py <left now.png> <right now.png>      # test
+    python tools/cam_motion.py <left now.png> <right now.png>      # test
 """
 
 from __future__ import annotations

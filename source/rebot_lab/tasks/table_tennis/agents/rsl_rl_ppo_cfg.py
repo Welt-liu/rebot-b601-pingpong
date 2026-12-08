@@ -1,8 +1,8 @@
-"""PPO for the table-tennis return task: same networks and algorithm as the bounce task (asymmetric actor-critic,
-no observation normalization: the exported actor eats raw observations on the robot), but a 10x smaller entropy
-bonus. lob_v0 (entropy 0.005): hit rate / return score flat from iteration ~300 while the action noise std went
-0.72 -> 1.44 -- the actions are clipped to [-1, 1], so more noise cost the policy almost nothing and the entropy
-bonus kept pushing it up. lob_v1 continues from lob_v0's iteration 300 with 0.0005."""
+"""PPO for the table-tennis return task: bounce networks, but entropy_coef is 10x smaller.
+
+With 0.005 the action noise std kept growing (0.72 -> 1.44) while the return score stayed flat; actions are
+clipped to [-1, 1], so the extra noise cost almost nothing and the entropy bonus kept pushing it up.
+"""
 
 from isaaclab.utils import configclass
 

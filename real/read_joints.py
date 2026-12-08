@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """READ-ONLY live joint readout (motors are never enabled or commanded): to put the arm back to the zero pose by hand.
 
-    /usr/bin/python3 real/read_joints.py          # Ctrl+C to quit
+    python real/read_joints.py          # Ctrl+C to quit
 """
 
 from __future__ import annotations

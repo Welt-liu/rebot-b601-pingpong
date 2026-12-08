@@ -41,7 +41,7 @@ class StereoCamera:
     baseline: float = 0.050  # m, D435i
     T_base_cam: np.ndarray = field(default_factory=lambda: np.eye(4))
 
-    # ---- geometry ----------------------------------------------------------------------------------------------
+    # geometry
     def to_cam(self, p_base) -> np.ndarray:
         R, t = self.T_base_cam[:3, :3], self.T_base_cam[:3, 3]
         return R.T @ (np.asarray(p_base, dtype=float) - t)
@@ -85,7 +85,7 @@ class StereoCamera:
         R = self.T_base_cam[:3, :3]
         return R @ (J @ S @ J.T) @ R.T
 
-    # ---- MuJoCo helper ---------------------------------------------------------------------------------------
+    # MuJoCo helper
     def mujoco_cameras(self, name: str = "stereo") -> list[dict]:
         """Two MuJoCo cameras (left, right) with this geometry, for tools/mujoco_bounce_scene.build_model(cameras=...)."""
         R, t = self.T_base_cam[:3, :3], self.T_base_cam[:3, 3]

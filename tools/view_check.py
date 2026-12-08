@@ -9,7 +9,7 @@ background there (the cyan ball is DARK in infrared, ~40-60: it needs a backgrou
 Put the arm at the bounce start pose first (real/goto_pose.py --backend real) so the paddle is where it bounces.
 Camera only; stop the infrared tracker first.
 
-    ~/miniforge3/envs/graspnet/bin/python tools/view_check.py
+    python tools/view_check.py
 """
 
 from __future__ import annotations

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Precise centre of a STILL coloured ball near a known pixel (camera calibration, reference points).
 
-Why not a plain HSV colour box + minimum enclosing circle (what real/calibrate_cams.py did first): under warm LED
-light the ball's SHADOW on the white paddle is brownish-orange (OpenCV H 13-16, S 100-150) and passes an orange box,
-while the lamp-lit top of the ball is bright yellow (H 20-25) and the lit edge loses saturation -- the blob becomes
-"shadow + half a ball" and its enclosing circle sits beside the ball (seen 2026-12-06: top camera ~1 radius off).
+A plain HSV colour box + minimum enclosing circle is not used: under warm LED light the ball's SHADOW on the white
+paddle is brownish-orange (OpenCV H 13-16, S 100-150) and passes an orange box, while the lamp-lit top of the ball is
+bright yellow (H 20-25) and the lit edge loses saturation. The blob becomes "shadow + half a ball" and its enclosing
+circle sits beside the ball (up to ~1 radius off).
 
-Here: Lab CHROMA (how colourful, sqrt(a^2 + b^2)) instead of HSV saturation -- HSV S is high for any dark pixel, so
+Instead: Lab CHROMA (how colourful, sqrt(a^2 + b^2)) instead of HSV saturation -- HSV S is high for any dark pixel, so
 a shadow looks "saturated"; in chroma the ball is ~50-80, its shadow ~25-40, the paddle / curtain ~10-17. The
 threshold is set between the ball's own chroma and its surroundings', holes (specular highlights) are filled, and a
 circle is fitted to the blob OUTLINE with RANSAC: outline pieces that belong to a shadow tail or to a highlight bite

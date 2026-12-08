@@ -217,7 +217,7 @@ def main() -> None:
                         help="weighed one-piece paddle + its 4 M2.5x12 bolts/nuts/washers (kg)")
     args = parser.parse_args()
 
-    if args.task == "return_v4":  # the return URDF (same paddle, same meshes) with the v4 joint window
+    if args.task == "return_v4":  # return URDF (same paddle, same meshes) with the narrower joint window
         tree = ET.parse(spec.RETURN_URDF)
         robot = tree.getroot()
         robot.set("name", "b601_rs_return_v4")

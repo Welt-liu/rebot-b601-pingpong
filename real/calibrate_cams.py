@@ -13,8 +13,8 @@ Checks: reprojection error (px); leave-one-out error (mm: every point predicted 
 together: the ball triangulated from the two viewing rays vs forward kinematics (mm). Goal: < 5 mm.
 Saves logs/calib/cams_to_base.json (+ the ArUco markers seen by the top camera, to notice later if it was moved).
 
-    ~/miniforge3/envs/graspnet/bin/python real/calibrate_cams.py            # real arm (arm-only yaml)
-    ~/miniforge3/envs/graspnet/bin/python real/calibrate_cams.py --sim      # no hardware: test of the whole chain
+    python real/calibrate_cams.py            # real arm (arm-only yaml)
+    python real/calibrate_cams.py --sim      # no hardware: test of the whole chain
 
 Before: nothing else may use can0 or the cameras (close two_cam_live_view.py, goto_pose.py). For the D435i colour
 image the halogen lamp should be OFF (its infrared light turns the colours purple; room LED light is fine).
@@ -61,9 +61,7 @@ OFFSETS = [(0, 0, 0), (0.015, 0, 0), (0, 0.015, 0), (-0.015, 0, 0), (0, -0.015, 
            (0, 0, -0.04), (0.05, 0.05, -0.04), (-0.04, -0.05, -0.04)]
 
 
-# ================================================================================================================
 # cameras
-# ================================================================================================================
 class D435Cam:
     """Colour 848x480 @ 30 (auto exposure / white balance: the ball is still) + both infrared cameras (laser off,
     for their factory geometry) + accelerometer. Latest frames kept by the librealsense callback."""
@@ -155,9 +153,7 @@ class TopCam:
         self.g.close()
 
 
-# ---------------------------------------------------------------------------------------------------------------
 # no hardware: arm that follows the command (with a constant sag) + cameras that draw the ball where it really is
-# ---------------------------------------------------------------------------------------------------------------
 class FakeArm:
     SAG = np.radians([0.0, 0.4, -2.8, -2.6, 0.0, 0.0])
 
@@ -231,9 +227,7 @@ def make_sim(model):
     return arm, d435, top, truth
 
 
-# ================================================================================================================
 # ball finding
-# ================================================================================================================
 def find_near(finder: BallFinder, img, pred=None, roi=None):
     """Best ball-like orange blob, inside a square ROI around pred if given (closest to pred wins)."""
     x0 = y0 = 0
@@ -267,9 +261,7 @@ def ball_on_paddle_top(finder, img):
     return {"u": f["u"], "v": f["v"], "rs": f["r"], "r": f["r"], "score": f["inliers"], "paddle": pad}
 
 
-# ================================================================================================================
 # geometry
-# ================================================================================================================
 FACE_LAYER = [0.0]  # extra sheet stuck on the face (m): --face-layer-mm
 
 
@@ -348,9 +340,7 @@ def leave_one_out(P, uv, intr):
     return out
 
 
-# ================================================================================================================
 # arm helpers
-# ================================================================================================================
 def hold(drv, q, seconds):
     t_end = time.time() + seconds
     while time.time() < t_end:
@@ -435,9 +425,7 @@ def predict(name, Pn, pts, intr, seed):
     return seed, 80
 
 
-# ================================================================================================================
 # seed: the ball at the home pose, confirmed by the user in a window (click to correct)
-# ================================================================================================================
 def refine(img, rough, r_guess: float = 18.0):
     """rough: a colour blob dict or a clicked (x, y) -> precise ball (chroma + circle fit) as a blob-like dict."""
     if rough is None:
@@ -618,7 +606,6 @@ def measure_color(cam, bc: BallColor, n=12, save=None, frames=None):
     return {"u": float(m[0]), "v": float(m[1]), "r": float(m[2]), "std": float(h[good, :2].std(axis=0).max())}, why
 
 
-# ================================================================================================================
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sim", action="store_true", help="no hardware: fake arm + simulated cameras (test)")

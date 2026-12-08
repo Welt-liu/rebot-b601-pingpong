@@ -2,12 +2,12 @@
 """Put a bumped camera back where it was: live view with DASHED guide lines (straight edges of the remembered view:
 window frame, curtain, table edges, ...) and plain instructions (move left 8 mm, turn up 0.3 deg, ...).
 
-    ~/miniforge3/envs/graspnet/bin/python tools/cam_align.py              # D435i -> back to the calibrated pose
-    ~/miniforge3/envs/graspnet/bin/python tools/cam_align.py --cam top    # top camera
-    ~/miniforge3/envs/graspnet/bin/python tools/cam_align.py --save       # remember the current views of both cameras
-    ~/miniforge3/envs/graspnet/bin/python tools/cam_align.py --target latest   # guide back to the last --save
+    python tools/cam_align.py              # D435i -> back to the calibrated pose
+    python tools/cam_align.py --cam top    # top camera
+    python tools/cam_align.py --save       # remember the current views of both cameras
+    python tools/cam_align.py --target latest   # guide back to the last --save
     # offline check without a camera: render one guide frame from saved images
-    ~/miniforge3/envs/graspnet/bin/python tools/cam_align.py --test left.jpg right.jpg --out guide.png
+    python tools/cam_align.py --test left.jpg right.jpg --out guide.png
 
 Target ("where to go back to"): by default the views saved by the extrinsic calibration (real/calibrate_cams.py,
 logs/calib/extrinsic_*/ref_ir.png, ref_top.png): that is the pose the calibration describes. --save stores the current

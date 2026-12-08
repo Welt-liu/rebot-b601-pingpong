@@ -10,7 +10,7 @@ This tool measures that, per ball / paddle surface / light / exposure you want t
 (the paddle lies in the camera view); only the camera runs. STOP the tracker first (the camera can only be opened
 by one program).
 
-    ~/miniforge3/envs/graspnet/bin/python tools/vision_contrast_test.py --exposure-us 1000 --gain 64
+    python tools/vision_contrast_test.py --exposure-us 1000 --gain 64
 
 Per test it records a clean background (empty scene), then
   "on"   the ball lying on the paddle (hands out of view): 30 frames

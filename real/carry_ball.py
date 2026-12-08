@@ -4,10 +4,10 @@
     # MuJoCo (arm + paddle + ball + simulated camera with unknown yaw, IMU error, joint zero error, latency)
     ~/miniforge3/envs/env_isaaclab3/bin/python real/carry_ball.py --backend mujoco --yes [--viewer]
     # real arm: terminal A = camera, terminal B = this (system python)
-    ~/miniforge3/envs/graspnet/bin/python tools/d435_ball_tracker.py --udp 127.0.0.1:9870 --polarity dark
-    /usr/bin/python3 real/carry_ball.py --backend real --paths line side --size 0.05
+    python tools/d435_ball_tracker.py --udp 127.0.0.1:9870 --polarity dark
+    python real/carry_ball.py --backend real --paths line side --size 0.05
 
-Control (50 Hz), see source/rebot_lab/carry.py and docs/carry_ball.md:
+Control (50 Hz), see source/rebot_lab/carry.py:
   1. trajectory: rest-to-rest segments, time-scaled to |a_h| <= a_max and |jerk| <= j_max
   2. feed-forward tilt: face normal along a + g e_z (the tray leans into the acceleration)
   3. ball feedback: the ball-on-plate controller (rebot_lab.balance) adds a small tilt
@@ -90,7 +90,7 @@ class Carrier:
         self.ctrl = BallPlateController(gains, sigma_meas=0.006 if wr is not None else 0.0015,
                                         q_acc=0.3 if wr is not None else 0.6)
         if wr is not None and sim is None and a.level_file.exists():
-            # learned level correction (camera frame, earlier run) -> paddle frame
+            # learned level correction (camera frame, saved by a previous run) -> paddle frame
             Jp = bb.tilt_jacobian(self.ik, q_level)
             U_, _, Vt_ = np.linalg.svd(J_cam @ np.linalg.inv(Jp))
             lv = __import__("json").loads(a.level_file.read_text())

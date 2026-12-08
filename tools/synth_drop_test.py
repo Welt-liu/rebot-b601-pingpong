@@ -5,8 +5,8 @@ table and bouncing; the real-time pipeline (StereoBallFinder + BallEKF) runs on 
 trajectory is known, this measures detection rate, 3D / velocity error and -- most important for 90 fps -- the
 processing time per frame on this computer, before any real ball is thrown.
 
-    ~/miniforge3/envs/graspnet/bin/python tools/synth_drop_test.py --bag logs/camera/test_static.db3 --ball white
-    ~/miniforge3/envs/graspnet/bin/python tools/synth_drop_test.py --bag logs/camera/test_static.db3 --ball black
+    python tools/synth_drop_test.py --bag logs/camera/test_static.db3 --ball white
+    python tools/synth_drop_test.py --bag logs/camera/test_static.db3 --ball black
     ... --ball white --peak-gray 90     # a white ball in poor light (dim)
     ... --pixel 560 420                 # drop onto another spot of the table (left-image pixel of the landing point)
 

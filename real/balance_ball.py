@@ -8,8 +8,8 @@ center and keep it there. Control law and filter: source/rebot_lab/balance.py. V
     ~/miniforge3/envs/env_isaaclab3/bin/python real/balance_ball.py --backend mujoco --episodes 10 [--viewer]
 
     # 2) real arm: terminal A = camera (keep it running), terminal B = controller (system python: motor SDK)
-    ~/miniforge3/envs/graspnet/bin/python tools/d435_ball_tracker.py --udp 127.0.0.1:9870
-    /usr/bin/python3 real/balance_ball.py --backend real
+    python tools/d435_ball_tracker.py --udp 127.0.0.1:9870
+    python real/balance_ball.py --backend real
 
 Real-arm sequence (you confirm every motion by typing yes; Ctrl+C at any time = slow move back to zero + disable):
   1. the arm must start at the zero pose; it moves slowly (0.3 rad/s) to the catch pose
@@ -50,9 +50,7 @@ J4, J6 = 3, 5  # joint indices that tilt the paddle at the catch pose
 Q_BASE = spec.CATCH.DEFAULT_JOINT_POS.copy()
 
 
-# =====================================================================================================================
 # vision sources (same message format: dict with t, ball_plane / ball, pad_c, pad_n)
-# =====================================================================================================================
 class VisionUDP:
     def __init__(self, port: int):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -83,9 +81,7 @@ class VisionUDP:
         return out
 
 
-# =====================================================================================================================
 # MuJoCo rig: arm + paddle + ball, MIT-like PD, simulated camera
-# =====================================================================================================================
 class WristLink:
     """Wrist camera (tools/wrist_ball_cam.py, UDP): ball pixel on the paddle -> the same paddle-plane offset the
     D435i gives (camera gravity frame, m). The map is LEARNED while the D435i is balancing: every wrist sample is
@@ -308,7 +304,7 @@ class SimRig(BaseDriver):
         msg["pad_n"] = list(np.asarray(msg["pad_n"]) / np.linalg.norm(msg["pad_n"]))
         b = self.d.qpos[self.bq:self.bq + 3].copy()
         if getattr(self, "base_frame_msgs", False):
-            # tools/ball_stream.py (2026-12-06 setup): the stereo ball point straight in the BASE frame (the camera
+            # tools/ball_stream.py: the stereo ball point straight in the BASE frame (the camera
             # extrinsics are calibrated), no paddle measurement. Error: ~1.5 mm across the image, scale error and
             # noise ALONG the camera ray (disparity), measured on drop recordings
             if self.view is not None:  # the real camera's frustum: in both infrared images
@@ -332,7 +328,7 @@ class SimRig(BaseDriver):
             return
         if self.mount_phantom is not None and (np.linalg.norm(b - c) >= self.ball_view or self.rng.random() < 0.5):
             # a bright static spot on the paddle mount / gripper that the D435i tracker reports AS the ball (seen on
-            # the real setup 2026-12-05: 13 cm behind the face center, 3 cm up), in half of the frames
+            # the real setup: 13 cm behind the face center, 3 cm up), in half of the frames
             ph = c + R @ np.asarray(self.mount_phantom)
             msg["ball"] = list(to_v(ph + self.rng.normal(0, 0.002, 3)))
         elif np.linalg.norm(b - c) < self.ball_view:
@@ -434,9 +430,7 @@ class SimRig(BaseDriver):
             self.viewer.close()
 
 
-# =====================================================================================================================
 # calibration + balancing (backend independent)
-# =====================================================================================================================
 class Vision:
     """Keeps the latest paddle and ball from the message stream."""
 
@@ -708,9 +702,7 @@ def balance(arm, vis: Vision, J, q_level, a, sim: SimRig | None = None, log=None
                   flush=True)
 
 
-# =====================================================================================================================
 # wrist camera as THE ball sensor (paddle frame)
-# =====================================================================================================================
 class WristPrimary:
     """Ball offset in the PADDLE frame from the wrist camera (rigid with the paddle).
 
@@ -922,7 +914,7 @@ def balance_wrist(arm, vis: Vision, wr: WristPrimary, q_level, a, sim=None, log=
     ctrl = BallPlateController(gains, sigma_meas=a.wrist_sigma_mm / 1000.0, q_acc=a.wrist_q_acc)
     balance.ctrl = ctrl
     if J_cam is not None and a.level_file.exists() and not a.no_level_file:
-        # level correction learned in an earlier (D435i) run: camera frame -> paddle frame (rotation from the two
+        # level correction saved by an earlier (D435i) run: camera frame -> paddle frame (rotation from the two
         # tilt maps: camera-measured J_cam and the model's Jp)
         U_, _, Vt_ = np.linalg.svd(J_cam @ np.linalg.inv(Jp))
         Rcp = U_ @ Vt_

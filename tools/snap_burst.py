@@ -2,7 +2,7 @@
 """Record raw D435i IR frame pairs through the RUNNING tracker (tools/d435_ball_tracker.py, command port 9871):
 it saves snap_<time>_[LR].png in logs/camera/ for every request. For offline detector checks.
 
-    /usr/bin/python3 tools/snap_burst.py --seconds 15 --hz 10
+    python tools/snap_burst.py --seconds 15 --hz 10
 """
 
 from __future__ import annotations

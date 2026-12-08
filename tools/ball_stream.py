@@ -2,9 +2,9 @@
 """Live ball position for the bounce controller: D435i infrared stereo 90 fps -> the ball in the ROBOT BASE frame
 (extrinsic calibration logs/calib/cams_to_base.json) -> UDP to real/deploy_bounce.py --cams calib.
 
-    ~/miniforge3/envs/graspnet/bin/python tools/ball_stream.py            # live, sends to 127.0.0.1:9870
-    ~/miniforge3/envs/graspnet/bin/python tools/ball_stream.py --show     # + a window (left infrared, candidates)
-    ~/miniforge3/envs/graspnet/bin/python tools/ball_stream.py --replay logs/camera/two_cam/20261206_213724
+    python tools/ball_stream.py            # live, sends to 127.0.0.1:9870
+    python tools/ball_stream.py --show     # + a window (left infrared, candidates)
+    python tools/ball_stream.py --replay logs/camera/two_cam/20261206_213724
                                                                           # offline check on a recording
 
 The rule is the same as in the drop recordings (tools/two_camera_capture.py + tools/drop_analysis.py), nothing else:

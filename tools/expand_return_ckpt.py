@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Start v4 from a v3 checkpoint although the joint window (the action range) and the critic's input changed:
+"""Convert a checkpoint to a new joint window (action range) and a critic input that grew by 3.
 
-  * actor: the policy's [-1, 1] actions are rescaled to the joint window, so a v3 action a means the target
-    c3 + h3 * a (c = centre, h = half width per joint). With the v4 window the same target is a' = s * a + b,
-    s = h3 / h4, b = (c3 - c4) / h4: the last layer, the noise std and the last-action inputs of the first layer are
-    transformed so that the v4 actor commands exactly the v3 targets (clipped by the v4 window where it is narrower)
-  * critic: the flags term grew by 3 (play-this-ball, target x, y): zero columns inserted there (the old value
-    function at first), and its last-action inputs transformed like the actor's
-  * optimizer: the Adam moments of the changed tensors restarted (the others and the learning rate kept)
+  * actor: actions in [-1, 1] map to the joint window as target = c + h * a (c = centre, h = half width per joint).
+    For old window (c3, h3) and new window (c4, h4) the same target is a' = s * a + b, s = h3 / h4, b = (c3 - c4) / h4.
+    The last layer, the noise std and the last-action inputs of the first layer are rescaled accordingly (targets are
+    clipped by the new window where it is narrower)
+  * critic: 3 zero columns inserted in the flags term (play-this-ball, target x, y); last-action inputs rescaled as
+    for the actor
+  * optimizer: Adam moments of the changed tensors are reset, the rest and the learning rate are kept
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/expand_return_ckpt.py <v3 model.pt> <out.pt>
+    ~/miniforge3/envs/env_isaaclab3/bin/python tools/expand_return_ckpt.py <old model.pt> <out.pt>
 """
 
 import sys

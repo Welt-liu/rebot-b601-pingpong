@@ -4,21 +4,6 @@ All positions are expressed relative to the robot base (root) frame, never in Is
 (which contains a different env origin for every parallel environment).
 """
 
-# =====================================================================================================================
-# 【注】文件导读（中文注释是后加的，只加了注释，代码没动）
-# 颠球任务自己写的 MDP 项，都在机械臂基座坐标系下计算：
-#   几何工具   ball_pos_b / ball_vel_b / paddle_pos_b / paddle_normal_b / _ball_rel_paddle
-#   观测       BallStateObservation（v0–v7）→ PredictedBallObservation（v8）→ KalmanBallObservation（v9、v10）
-#   开局事件   reset_ball_mixture（v5 起）
-#   奖励       ball_over_paddle、ball_resting、PaddleHit、BallApexEvent、paddle_tilt、paddle_drift
-#              （ball_centered、ball_rest_centered、ball_height_above_face、ball_speed_rel_paddle 是接球 catch 任务用的）
-#   终止       ball_dropped、ball_out_of_reach
-# 两种写法：
-#   普通函数 def f(env, ...)            无状态，每步直接根据当前仿真状态算
-#   继承 ManagerTermBase 的类           需要记住历史（上一步的速度、延迟缓冲区、滤波器状态），reset() 在新回合时清零
-# 所有计算都是形状为 [num_envs, ...] 的张量，4096 个环境同时算（在 GPU 上）。
-# =====================================================================================================================
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -38,11 +23,9 @@ ROBOT = SceneEntityCfg("robot")
 BALL = SceneEntityCfg("ball")
 
 
-# --------------------------------------------------------------------------------------
 # geometry helpers
-# --------------------------------------------------------------------------------------
-# 【注】Isaac Lab 里读到的位置是世界坐标，而每个并行环境的原点不同；所以统一换到机械臂基座坐标系：
-#       减去基座位置，再按基座姿态反向旋转（quat_apply_inverse）。真机上球的坐标也是基座系，两边一致。
+# world -> base frame (every parallel env has its own origin): subtract the base position,
+# rotate by the inverse base orientation
 def ball_pos_b(env: ManagerBasedRLEnv, robot_cfg: SceneEntityCfg = ROBOT, ball_cfg: SceneEntityCfg = BALL):
     robot, ball = env.scene[robot_cfg.name], env.scene[ball_cfg.name]
     return quat_apply_inverse(t(robot.data.root_quat_w), t(ball.data.root_pos_w) - t(robot.data.root_pos_w))
@@ -59,7 +42,7 @@ def paddle_pos_b(env: ManagerBasedRLEnv, paddle_cfg: SceneEntityCfg):
     return quat_apply_inverse(t(robot.data.root_quat_w), p - t(robot.data.root_pos_w))
 
 
-# 【注】拍面法向 = 球拍连杆的 +z 轴，换到基座系；水平朝上时是 (0, 0, 1)
+# face normal = paddle link +z axis in the base frame, (0, 0, 1) when level
 def paddle_normal_b(env: ManagerBasedRLEnv, paddle_cfg: SceneEntityCfg):
     robot = env.scene[paddle_cfg.name]
     q = t(robot.data.body_quat_w)[:, paddle_cfg.body_ids[0]]
@@ -68,26 +51,21 @@ def paddle_normal_b(env: ManagerBasedRLEnv, paddle_cfg: SceneEntityCfg):
     return quat_apply_inverse(t(robot.data.root_quat_w), quat_apply(q, z))
 
 
-# 【注】很多奖励和终止都用它：返回 (球离拍面中心的水平距离, 球心比拍面中心高多少)。
-#       第二个值减去球半径才是“球底离拍面多高”；它按基座 z 方向算，拍面接近水平时成立。
+# (horizontal distance of the ball from the face center, height of the ball center above it); subtract the ball
+# radius for the bottom height. Uses base z, so it assumes a near-level face.
 def _ball_rel_paddle(env, paddle_cfg, ball_cfg):
     """(horizontal distance, height of the ball bottom above the paddle face) in the base frame."""
     rel = ball_pos_b(env, SceneEntityCfg(paddle_cfg.name), ball_cfg) - paddle_pos_b(env, paddle_cfg)
     return torch.norm(rel[:, :2], dim=-1), rel[:, 2]
 
 
-# --------------------------------------------------------------------------------------
 # observations
-# --------------------------------------------------------------------------------------
 class BallStateObservation(ManagerTermBase):
     """Ball position + velocity in the base frame, as a (simulated) tracker would deliver it.
 
-    v1 (privileged): delay 0, tiny noise, no dropout.
-    v2 (fixed cameras): set delay_range / noise / dropout_prob to what the real tracker measures,
-    so the policy learns with the information it will actually get on the robot.
     params: delay_range (policy steps, inclusive), pos_noise_std (m), vel_noise_std (m/s), dropout_prob,
             pos_bias_std (m): a constant offset per episode = camera calibration error. The DeepMind table tennis
-            study found a 4 cm bias far more harmful than doubling zero-mean noise, so randomize it in v2.
+            study found a 4 cm bias far more harmful than doubling zero-mean noise.
     """
 
     def __init__(self, cfg: ObservationTermCfg, env: ManagerBasedRLEnv):
@@ -113,9 +91,8 @@ class BallStateObservation(ManagerTermBase):
         self._delay[env_ids] = torch.randint(int(lo), int(hi) + 1, (len(env_ids),), device=self.device)
         self._bias[env_ids] = self.cfg.params.get("pos_bias_std", 0.0) * torch.randn(len(env_ids), 3, device=self.device)
 
-    # 【注】每个策略步调用一次，返回 [num_envs, 6]（球的位置 3 + 速度 3）：
-    #   ① 当前真值压进历史缓冲区  ② 取 delay 步之前的值（模拟相机延迟）
-    #   ③ 位置加每回合固定偏差 + 随机噪声，速度加随机噪声  ④ 按概率丢帧：丢了就沿用上一次输出的值
+    # once per policy step: push the true state into the history, take the one `delay` steps back, add the
+    # per-episode position bias + noise, hold the last output on a dropped frame
     def __call__(self, env, delay_range=(0, 0), pos_noise_std=0.0, vel_noise_std=0.0, dropout_prob=0.0,
                  pos_bias_std=0.0):
         self._hist = torch.roll(self._hist, 1, dims=1)
@@ -132,19 +109,18 @@ class BallStateObservation(ManagerTermBase):
 
 
 class PredictedBallObservation(ManagerTermBase):
-    """Ball position + velocity (base frame) the way the REAL pipeline delivers them (bounce v8).
+    """Ball position + velocity (base frame) the way the real pipeline delivers them.
 
     Real robot: the newest camera measurement is a few frames old (latency) or missing (dropouts); real/deploy_bounce.py
     predicts it forward to "now" with BallEKF: gravity flight, and an impact on the paddle (from the joints' FK) with
-    a NOMINAL restitution. In free flight that is exact; right after a bounce it is a guess (the true restitution and
-    the exact paddle motion at the impact differ) until fresh measurements arrive -- the longer the latency / the
-    more frames missing, the longer. BallStateObservation (v1-v7) instead showed the delayed TRUE state.
+    a nominal restitution. In free flight that is exact; right after a bounce it is a guess until fresh measurements
+    arrive.
 
     Here: every policy step a new measurement arrives with probability 1 - dropout (dropout per episode in
     [0, dropout_max]); the measurement is the true state `latency` steps old (per episode, latency_range). The
-    observation = that state predicted forward over its age (gravity, sub-steps of <= 5 ms) with a reflection on the
-    CURRENT paddle face when it gets there (e_nom, relative to the paddle's current velocity), + noise and a constant
-    per-episode position bias, as before.
+    observation is that state predicted forward over its age (gravity, sub-steps of <= 5 ms) with a reflection on the
+    current paddle face (e_nom, relative to the paddle's current velocity), plus noise and a constant per-episode
+    position bias.
     """
 
     def __init__(self, cfg: ObservationTermCfg, env: ManagerBasedRLEnv):
@@ -175,7 +151,7 @@ class PredictedBallObservation(ManagerTermBase):
                  pos_noise_std=0.0, vel_noise_std=0.0, pos_bias_std=0.0, max_age=8):
         self._hist = torch.roll(self._hist, 1, dims=1)
         self._hist[:, 0] = self._true(env)
-        # 【注】got：这一步有没有收到新测量；age = 固定延迟 + 连续丢帧数 = 手上最新的测量有多“老”（步数）
+        # got: a new measurement arrived this step; age = latency + consecutive lost frames (steps)
         got = torch.rand(self.num_envs, device=self.device) >= self._drop
         self._since = torch.where(got, torch.zeros_like(self._since), torch.clamp(self._since + 1, max=self._max_age))
         age = torch.clamp(self._lat + self._since, max=self._max_age)
@@ -189,8 +165,8 @@ class PredictedBallObservation(ManagerTermBase):
         vw = t(vel_w)[:, paddle_cfg.body_ids[0]]
         vp = quat_apply_inverse(t(robot.data.root_quat_w), vw)
         g = torch.tensor([0.0, 0.0, -9.81], device=self.device)
-        # 【注】从测量时刻预测到“现在”：每 ≤ 5 ms 一小步，受重力；穿进当前拍面就按标称恢复系数 e_nom 反弹
-        #       （相对拍面速度的法向分量反向并乘 e_nom）。这就是真机 BallEKF 在做的事，所以策略训练时见到的误差和真机一样。
+        # predict from the measurement time to now: sub-steps <= 5 ms with gravity; entering the current face reflects
+        # with e_nom on the normal relative velocity (what the real BallEKF does)
         T = age.float() * env.step_dt  # seconds to predict forward
         n_sub = int(max(1, (float(T.max()) / 0.005) + 0.999)) if bool((T > 0).any()) else 0
         if n_sub > 0:
@@ -212,17 +188,16 @@ class PredictedBallObservation(ManagerTermBase):
 
 
 class KalmanBallObservation(ManagerTermBase):
-    """Ball state (base frame) from a small Kalman filter fed like the real one (bounce v9).
+    """Ball state (base frame) from a small Kalman filter fed like the real one.
 
-    v8 (PredictedBallObservation) gave the policy the EXACT delayed state as soon as one frame arrived. The real
-    BallEKF only gets noisy POSITIONS; after a bounce its velocity needs several frames to settle (MuJoCo, deploy
-    code: velocity error p90 0.42 m/s 40-60 ms after an impact at 90 fps, 1.26 m/s at 45 fps). Here, per env:
-    two camera frames per policy step (~100 fps), each lost with the episode's dropout probability, measure the
-    true position `latency` steps ago + noise. A constant-acceleration filter per axis (gravity known, random
-    acceleration q_acc) fuses them at their (delayed) times; flight is predicted with gravity and a reflection on the
-    paddle face (its pose at that time) with the NOMINAL restitution, widening the velocity covariance by
-    impact_vel_std (as BallEKF does). The observation = the filter state predicted forward over the latency to now
-    (gravity + reflection on the current face), + a small extra noise and a constant per-episode position bias.
+    The real BallEKF only gets noisy positions; after a bounce its velocity needs several frames to settle (MuJoCo,
+    deploy code: velocity error p90 0.42 m/s 40-60 ms after an impact at 90 fps, 1.26 m/s at 45 fps). Per env: two
+    camera frames per policy step (~100 fps), each lost with the episode's dropout probability, measure the true
+    position `latency` steps ago + noise. A constant-acceleration filter per axis (gravity known, random acceleration
+    q_acc) fuses them at their (delayed) times; flight is predicted with gravity and a reflection on the paddle face
+    (its pose at that time) with the nominal restitution, widening the velocity covariance by impact_vel_std (as
+    BallEKF does). The observation is the filter state predicted forward over the latency to now (gravity + reflection
+    on the current face), plus a small extra noise and a constant per-episode position bias.
     """
 
     def __init__(self, cfg: ObservationTermCfg, env: ManagerBasedRLEnv):
@@ -267,9 +242,9 @@ class KalmanBallObservation(ManagerTermBase):
         self._drop[env_ids] = self.cfg.params.get("dropout_max", 0.0) * torch.rand(len(env_ids), device=self.device)
         self._bias[env_ids] = self.cfg.params.get("pos_bias_std", 0.0) * torch.randn(len(env_ids), 3, device=self.device)
 
-    # 【注】卡尔曼滤波的“预测”步：把状态往前推 dt 秒，每 ≤ 5 ms 一小步，受重力，穿进拍面就反弹。
-    #       cov=True 时同时推进协方差：每个轴一个“位置-速度”2×2 协方差（三个轴相同，只存 [P11, P12, P22]），
-    #       常加速度模型 + 过程噪声 q；撞拍时把速度方差加大 imp_var，让滤波器更快相信撞后的新测量。
+    # Kalman predict: advance by dt in sub-steps <= 5 ms with gravity, reflect on the face. cov=True also advances the
+    # covariance (per axis [P11, P12, P22], same for x, y, z): constant acceleration + process noise q; an impact adds
+    # imp_var to the velocity variance so the post-impact measurements are trusted faster.
     def _flight(self, p, v, P, dt, pad, e_nom, radius, q, imp_var, cov: bool):
         """Predict (p, v[, P]) by dt (tensor (N,) or float) with gravity and a reflection on the face `pad`."""
         dt = torch.as_tensor(dt, device=self.device, dtype=p.dtype).expand(p.shape[0])
@@ -299,8 +274,8 @@ class KalmanBallObservation(ManagerTermBase):
                              P22 + q * d1 * d1], -1)
         return p, v, P
 
-    # 【注】卡尔曼滤波的“更新”步：用位置测量 z 修正状态。K1、K2 分别是位置、速度的增益；
-    #       速度没有直接测量，是靠 K2 从位置残差里慢慢修出来的。keep=False（这帧丢了）的环境不更新。
+    # Kalman update with the position measurement z. K1 / K2 are the position / velocity gains: velocity is not
+    # measured, it comes from K2 times the position residual. Envs with keep=False (frame lost) are not updated.
     def _update(self, z, keep, R):
         P11, P12, P22 = self._P[:, 0], self._P[:, 1], self._P[:, 2]
         S = P11 + R
@@ -318,8 +293,8 @@ class KalmanBallObservation(ManagerTermBase):
         self._phist = torch.roll(self._phist, 1, dims=1)
         self._hist[:, 0] = self._true(env)
         self._phist[:, 0] = self._paddle(env)
-        # 【注】一个策略步（20 ms）内模拟相机来两帧（约 100 fps）：测量 = latency 步之前的真实位置 + meas_std 噪声，
-        #       每帧按本回合的丢帧率可能丢掉。滤波器的时间落后“现在” latency 步，和真机一样。
+        # two camera frames per policy step (~100 fps): the measurement is the true position `latency` steps ago +
+        # meas_std noise, each frame lost with the episode's dropout rate. The filter lags `latency` steps behind now.
         D = env.step_dt
         q, imp_var, R = q_acc ** 2, impact_vel_std ** 2, meas_std ** 2
         lat = self._lat
@@ -328,7 +303,7 @@ class KalmanBallObservation(ManagerTermBase):
         h_old, h_new = self._hist[self._idx, lat], self._hist[self._idx, torch.clamp(lat + 1, max=self._L - 1)]
         z1 = 0.5 * (h_old[:, :3] + h_new[:, :3]) + meas_std * torch.randn_like(h_old[:, :3])
         z2 = h_old[:, :3] + meas_std * torch.randn_like(h_old[:, :3])
-        # 【注】标准卡尔曼循环，两帧各做一次：预测半步（_flight）→ 用这一帧更新（_update）
+        # per frame: predict half a step (_flight), then update (_update)
         p, v, P = self._flight(self._x[:, :3], self._x[:, 3:], self._P, 0.5 * D, pad_then, e_nom, radius, q, imp_var, True)
         self._x, self._P = torch.cat([p, v], -1), P
         self._update(z1, torch.rand(self.num_envs, device=self.device) >= self._drop, R)
@@ -336,7 +311,6 @@ class KalmanBallObservation(ManagerTermBase):
         self._x, self._P = torch.cat([p, v], -1), P
         self._update(z2, torch.rand(self.num_envs, device=self.device) >= self._drop, R)
         # what the policy sees: the filter state predicted over the latency to now, on the current face
-        # 【注】最后把滤波结果从“测量时刻”预测到“现在”（补偿延迟），再加一点额外噪声和每回合固定偏差，就是策略看到的球
         p, v, _ = self._flight(self._x[:, :3].clone(), self._x[:, 3:].clone(), None, lat.float() * D,
                                self._phist[:, 0], e_nom, radius, q, imp_var, False)
         p = p + self._bias + pos_noise_std * torch.randn_like(p)
@@ -344,9 +318,7 @@ class KalmanBallObservation(ManagerTermBase):
         return torch.cat([p, v], dim=-1)
 
 
-# --------------------------------------------------------------------------------------
 # events
-# --------------------------------------------------------------------------------------
 _FK_CACHE: dict = {}
 
 
@@ -362,16 +334,16 @@ def reset_ball_mixture(env, env_ids, home, radius: float, high_range, low_range,
                        vel_xy: float, vel_z, ball_cfg: SceneEntityCfg = BALL, rest_prob: float = 0.0,
                        rest_xy: float = 0.04, rest_joint_range: float = 0.03, urdf: str = "", tip: str = "",
                        joint_names: tuple = ()):
-    """Bounce v5 start: with probability low_prob the ball is put (almost) onto the paddle (a drop of low_range m:
-    the policy must launch it), otherwise it is dropped / tossed from high_range m above the face (by hand).
+    """Bounce start: with probability low_prob the ball is put (almost) onto the paddle (a drop of low_range m: the
+    policy must launch it), otherwise it is dropped / tossed from high_range m above the face (by hand).
     home: paddle face center at the home pose (base frame = env frame, the robot base sits at the env origin)."""
     ball = env.scene[ball_cfg.name]
     if isinstance(env_ids, slice) or env_ids is None:
         env_ids = torch.arange(env.num_envs, device=env.device)
     n, dev = len(env_ids), env.device
     u = lambda lo, hi: lo + (hi - lo) * torch.rand(n, device=dev)  # noqa: E731
-    # 【注】三种开局：low = 小落差放到拍上（3–6 cm）；rest（v7 起）= 静止躺在拍面上；其余 = 手放球
-    #       （拍面上方 10–45 cm，水平 ±5 cm，带一点初速度）。每个环境每回合独立抽。
+    # start kinds: low = small drop onto the paddle (3-6 cm); rest = lying still on the face; otherwise a hand drop
+    # (10-45 cm above the face, +-5 cm horizontal, small initial velocity). Drawn per env per episode.
     low = torch.rand(n, device=dev) < low_prob
     h = torch.where(low, u(*low_range), u(*high_range))
     pos = torch.stack([home[0] + u(-xy_range, xy_range), home[1] + u(-xy_range, xy_range), home[2] + radius + h], -1)
@@ -380,9 +352,9 @@ def reset_ball_mixture(env, env_ids, home, radius: float, high_range, low_range,
     vel[:, 0], vel[:, 1] = u(-vel_xy, vel_xy), u(-vel_xy, vel_xy)
     vel[:, 2] = torch.where(low, torch.zeros(n, device=dev), u(*vel_z))
     if rest_prob > 0.0:
-        # v7: the ball LYING STILL on the face (zero velocity, random spot): the policy has to launch it itself (v6 held
-        # such a ball 60-80 % of the time instead). The arm gets its own random joint offsets here and the ball is put
-        # exactly onto the face of THAT pose (numpy FK of the same URDF), 0.8 mm above it.
+        # ball lying still on the face (zero velocity, random spot): the policy has to launch it itself. The arm gets
+        # its own random joint offsets and the ball is put exactly onto the face of that pose (numpy FK of the same
+        # URDF), 0.8 mm above it.
         rest = (torch.rand(n, device=dev) < rest_prob) & ~low
         if bool(rest.any()):
             robot = env.scene["robot"]
@@ -411,10 +383,7 @@ def reset_ball_mixture(env, env_ids, home, radius: float, high_range, low_range,
         ball.write_root_velocity_to_sim(vel, env_ids=env_ids)
 
 
-# --------------------------------------------------------------------------------------
 # rewards
-# --------------------------------------------------------------------------------------
-# 【注】奖励（over_paddle）：球底离拍面 > 1 cm（在空中）时，按水平距离 d 打分 exp(−(d / std)²)，正上方为 1
 def ball_over_paddle(env, std: float, radius: float, paddle_cfg: SceneEntityCfg, ball_cfg: SceneEntityCfg = BALL):
     """1 when the FLYING ball is right above the paddle center, decays with horizontal distance.
     Only counted while the ball is in the air, otherwise "hold the ball still on the paddle" would pay as well."""
@@ -423,7 +392,6 @@ def ball_over_paddle(env, std: float, radius: float, paddle_cfg: SceneEntityCfg,
     return airborne * torch.exp(-((d_xy / std) ** 2))
 
 
-# 【注】惩罚（resting，权重为负）：球底离拍面 < 1 cm 且竖直速度 < 0.3 m/s，即“球躺在拍上”时为 1
 def ball_resting(env, radius: float, paddle_cfg: SceneEntityCfg, ball_cfg: SceneEntityCfg = BALL):
     """1 while the ball lies (almost) still on the paddle: penalized so the policy keeps it bouncing."""
     _, h = _ball_rel_paddle(env, paddle_cfg, ball_cfg)
@@ -431,7 +399,7 @@ def ball_resting(env, radius: float, paddle_cfg: SceneEntityCfg, ball_cfg: Scene
     return (((h - radius) < 0.01) & (vz.abs() < 0.3)).float()
 
 
-# 【注】（目前没有任务用这一项：颠球用的是下面每次弹跳只算一次的 BallApexEvent）
+# not used by any task (bounce uses BallApexEvent below)
 def ball_apex_height(env, target: float, std: float, radius: float, paddle_cfg: SceneEntityCfg,
                      ball_cfg: SceneEntityCfg = BALL):
     """Rewards the ball for peaking at `target` m above the paddle (only counted near the apex)."""
@@ -445,7 +413,7 @@ class PaddleHit(ManagerTermBase):
     """+1 on the step where the ball's vertical velocity flips from down to up while touching the paddle.
 
     min_up_speed: only hits that send the ball up at least this fast count (v = sqrt(2 g h): 1.4 m/s ~ 10 cm).
-    Lesson from bounce v1: an ungated "+1 per hit" is exploited by dribbling the ball 2 cm high at 8 Hz.
+    An ungated "+1 per hit" is exploited by dribbling the ball 2 cm high at 8 Hz.
     """
 
     def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRLEnv):
@@ -461,8 +429,8 @@ class PaddleHit(ManagerTermBase):
                  min_up_speed: float = 0.1, ball_cfg: SceneEntityCfg = BALL):
         d_xy, h = _ball_rel_paddle(env, paddle_cfg, ball_cfg)
         vz = ball_vel_b(env, SceneEntityCfg(paddle_cfg.name), ball_cfg)[:, 2]
-        # 【注】有效击球的判定（四个条件同时满足，这一步记 1）：上一步球在往下落（vz < −0.1）、这一步往上且速度
-        #       ≥ min_up_speed、球心离拍面中心不到 半径 + 3 cm、水平方向在拍面范围内。用 _prev_vz 记住上一步，所以是个类。
+        # valid hit: ball was falling (vz < -0.1), now moves up at >= min_up_speed, ball center closer than
+        # radius + 3 cm to the face center, horizontally on the face. _prev_vz keeps the last step.
         hit = (self._prev_vz < -0.1) & (vz > min_up_speed) & (h < radius + 0.03) & (d_xy < paddle_radius)
         self._prev_vz[:] = vz
         return hit.float()
@@ -471,8 +439,7 @@ class PaddleHit(ManagerTermBase):
 class BallApexEvent(ManagerTermBase):
     """Scores every bounce once, at its apex: exp(-((apex - target) / std)^2), apex measured above the paddle face.
 
-    This is the main "bounce well" reward of bounce v2: it pays per bounce AND only for the wanted height,
-    so neither low dribbling nor holding the ball pays.
+    Pays per bounce and only for the wanted height, so neither low dribbling nor holding the ball pays.
     """
 
     def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRLEnv):
@@ -488,8 +455,7 @@ class BallApexEvent(ManagerTermBase):
                  ball_cfg: SceneEntityCfg = BALL):
         _, h = _ball_rel_paddle(env, paddle_cfg, ball_cfg)
         vz = ball_vel_b(env, SceneEntityCfg(paddle_cfg.name), ball_cfg)[:, 2]
-        # 【注】最高点：上一步还在往上（vz > 0）、这一步不再往上（vz ≤ 0）。只有这一步按球底高度离 target 多远打分，
-        #       所以每次弹跳只得一次分；弹得太低（运球）或托着不颠都拿不到。
+        # apex: vz > 0 on the last step, <= 0 now. Scored once per bounce on the ball bottom height vs target.
         apex = (self._prev_vz > 0.0) & (vz <= 0.0)
         self._prev_vz[:] = vz
         return apex.float() * torch.exp(-(((h - radius) - target) / std) ** 2)
@@ -528,22 +494,18 @@ def ball_speed_rel_paddle(env, paddle_cfg: SceneEntityCfg, ball_cfg: SceneEntity
     return torch.norm(_ball_vel_rel_paddle(env, paddle_cfg, ball_cfg), dim=-1)
 
 
-# 【注】惩罚（tilt）：1 − 法向的 z 分量 = 1 − cos(倾角)。水平为 0，倾斜 10° 约 0.015
 def paddle_tilt(env, paddle_cfg: SceneEntityCfg):
     """0 when the face is level, grows as the paddle tilts."""
     return 1.0 - paddle_normal_b(env, paddle_cfg)[:, 2]
 
 
-# 【注】惩罚（drift）：拍面中心离初始位置的距离（m）
 def paddle_drift(env, home: tuple[float, float, float], paddle_cfg: SceneEntityCfg):
     """Distance (m) of the paddle center from its home position: keeps the rally in the middle of the workspace."""
     return torch.norm(paddle_pos_b(env, paddle_cfg) - torch.tensor(home, device=env.device), dim=-1)
 
 
-# --------------------------------------------------------------------------------------
 # terminations
-# --------------------------------------------------------------------------------------
-# 【注】终止（返回布尔张量，为 True 的环境本回合结束并重置）：球心低于拍面中心 margin（没接到），或球离桌面 < 6 cm
+# True ends the episode: ball center below the paddle center by margin (missed), or less than 6 cm above the table
 def ball_dropped(env, margin: float, paddle_cfg: SceneEntityCfg, ball_cfg: SceneEntityCfg = BALL):
     """The ball center went below the paddle face (missed) or close to the table."""
     _, h = _ball_rel_paddle(env, paddle_cfg, ball_cfg)
@@ -551,7 +513,7 @@ def ball_dropped(env, margin: float, paddle_cfg: SceneEntityCfg, ball_cfg: Scene
     return (h < -margin) | (z < 0.06)
 
 
-# 【注】终止：球水平方向离拍面初始中心超过 max_dist（颠球任务里是 25 cm）
+# ball farther than max_dist horizontally from the paddle home center
 def ball_out_of_reach(env, max_dist: float, home: tuple[float, float, float], ball_cfg: SceneEntityCfg = BALL):
     p = ball_pos_b(env, ROBOT, ball_cfg)
     return torch.norm(p[:, :2] - torch.tensor(home[:2], device=env.device), dim=-1) > max_dist

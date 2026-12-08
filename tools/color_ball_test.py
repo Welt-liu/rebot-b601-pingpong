@@ -7,7 +7,7 @@ timestamps). A cyan ball is easy to separate by colour: almost nothing in the ro
 
 Camera only (the arm stays folded). STOP the infrared tracker first (one program per camera device).
 
-    ~/miniforge3/envs/graspnet/bin/python tools/color_ball_test.py --exposure 30 --gain 64
+    python tools/color_ball_test.py --exposure 30 --gain 64
 
 --exposure is in 0.1 ms (30 = 3 ms; the camera's default 166 = 16.6 ms smears a flying ball over several cm).
 Phases (Chinese prompts): empty scene (false detections?), ball lying on the paddle, ball dropped from ~25 cm in the
@@ -50,7 +50,7 @@ def open_color(exposure: int, gain: int, wb: int):
 
 class Detector:
     """Coloured blob of a ball's size and roundness. Thresholds start generic and are tightened to the measured ball.
-    orange: hue wraps around 0 (OpenCV 0-180); measured on the D435i colour image 2026-12-06: H 3, S 151, V 164
+    orange: hue wraps around 0 (OpenCV 0-180); measured on the D435i colour image: H 3, S 151, V 164
     (the dark wooden table V 27, the pale paddle S 51; red objects -- a screwdriver handle, an LED -- are close)."""
 
     def __init__(self, color: str = "cyan"):

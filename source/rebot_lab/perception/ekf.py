@@ -41,7 +41,7 @@ class BallEKF:
                  impact_gate_s: float = 0.1, gravity: float = 9.81):
         """drag_k = rho Cd A / (2 m) (1/m): 0.14 for a 40 mm, 2.7 g ball. q_acc: random-acceleration noise (m/s^2).
         gravity: the ball's free-fall acceleration (m/s^2). A ping-pong ball in air falls at ~9.59, not 9.81: buoyancy
-        (1.5 %) and the air it drags along (added mass, 0.7 %); measured 2026-12-06 (docs/vision_steps.md)."""
+        (1.5 %) and the air it drags along (added mass, 0.7 %); measured 2026-12-06 (docs/04_vision_and_ekf.md)."""
         self.r, self.e, self.k = ball_radius, restitution, drag_k
         self.G = np.array([0.0, 0.0, -float(gravity)])
         self.q_acc, self.q_acc_paddle, self.sub_dt = q_acc, q_acc_paddle, sub_dt
@@ -74,7 +74,7 @@ class BallEKF:
         self.n_consec_rejected = 0
         self.n_since_reset = 1
 
-    # ---- process model -------------------------------------------------------------------------------------
+    # process model
     def _step(self, x: np.ndarray, P: np.ndarray, dt: float, paddle: Paddle | None, on_paddle: bool):
         p, v = x[:3].copy(), x[3:].copy()
         q = self.q_acc
@@ -136,7 +136,7 @@ class BallEKF:
         self._last_impact_in_propagate = t_imp
         return x, P, on_paddle
 
-    # ---- public API -----------------------------------------------------------------------------------------
+    # public API
     def predict_to(self, t: float, paddle: Paddle | None = None) -> None:
         if self.x is None or t <= self.t:
             return

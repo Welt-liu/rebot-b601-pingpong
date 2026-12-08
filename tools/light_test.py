@@ -5,7 +5,7 @@ and how much exposure / gain they need. Run it for each setup (room LEDs only, +
 in one go and compare the table at the end.
 
 Normally started by real/goto_pose.py --backend real --light-test (arm at the bounce pose, face levelled). Alone:
-    ~/miniforge3/envs/graspnet/bin/python tools/light_test.py
+    python tools/light_test.py
 
 Per setup (you give it a name, e.g. LED, LED+halogen):
   1) ball AWAY, hands out of view, Enter      -> every camera at 6 exposure / gain steps (D435i colour 2.5-10 ms,

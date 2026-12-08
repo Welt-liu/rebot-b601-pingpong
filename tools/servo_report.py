@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Is the arm's motion smooth? Report on a motor-loop log written by real/carry_ball.py (logs/carry/*_servo.npz).
 
-    /usr/bin/python3 tools/servo_report.py logs/carry/carry_real_YYYYmmdd_HHMMSS_servo.npz
+    python tools/servo_report.py logs/carry/carry_real_YYYYmmdd_HHMMSS_servo.npz
 
 Per phase (move to the start pose / calibration / carry) it shows
   - the timing of the 200 Hz motor loop and of the 50 Hz commands (late / bunched steps make the motion jerky),

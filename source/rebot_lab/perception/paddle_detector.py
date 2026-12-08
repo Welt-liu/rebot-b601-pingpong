@@ -38,7 +38,7 @@ class PaddleObs:
     n_rows: int  # unused (0)
 
 
-# ---- ellipse helpers ---------------------------------------------------------------------------------------------
+# ellipse helpers
 def ell_rho(ell, phi):
     """Distance from the ellipse center to its outline along image direction phi (rad)."""
     (_, _), (w, h), ang = ell
@@ -174,7 +174,7 @@ class PaddleDetector:
         self.last: PaddleObs | None = None
         self.n_track_fail = 0
 
-    # ---- 2D ---------------------------------------------------------------------------------------------------
+    # 2D
     def _candidates(self, img: np.ndarray, max_n: int = 6):
         """Full-image search: Canny contours whose robust ellipse fit has a plausible size."""
         e = cv2.Canny(cv2.GaussianBlur(img, (5, 5), 1.2), 25, 70)
@@ -247,7 +247,7 @@ class PaddleDetector:
         ok = inl >= 0.35 and rms <= 2.5 and min(ell2[1]) >= self.min_axis_ratio * max(ell2[1])
         return ell2 if ok else None
 
-    # ---- 3D ---------------------------------------------------------------------------------------------------
+    # 3D
     def _mono(self, ell, K: np.ndarray, shift: float):
         """Both circle poses (center, normal; camera frame of the LEFT camera) that explain one image's ellipse,
         with the known radius. shift = this camera's x offset from the left camera (0 or the baseline)."""
@@ -305,7 +305,7 @@ class PaddleDetector:
         tilt = float(np.degrees(np.arccos(np.clip(nw[2], -1, 1))))
         return PaddleObs(cw, nw, float(rad_st), tilt, ellL, ellR, float(ang), 0)
 
-    # ---- public -----------------------------------------------------------------------------------------------
+    # public
     def detect(self, L: np.ndarray, R: np.ndarray, acquire: bool = True) -> PaddleObs | None:
         """Track from the last result if there is one, else (acquire=True) search both full images."""
         if self.last is not None:

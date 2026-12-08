@@ -5,7 +5,7 @@ Both camera programs must run (tools/d435_ball_tracker.py --udp 127.0.0.1:9870, 
 127.0.0.1:9873); NO controller (this listens on their UDP ports). Move the ball back and forth on the paddle (or
 hold it and move it above the paddle) for the recording time, briskly, in both directions.
 
-    /usr/bin/python3 tools/measure_wrist_latency.py --seconds 15
+    python tools/measure_wrist_latency.py --seconds 15
 
 Both streams carry exposure timestamps on the host clock: the D435i's is the hardware one (global time), the wrist
 one is 'grab time - --latency-ms' as assumed by wrist_ball_cam.py. The ball's motion in both is cross-correlated:

@@ -39,7 +39,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.amp > 0.4:
         raise SystemExit("--amp > 0.4 rad is not allowed in this script")
-    # steps must not be smoothed by the safety rate limiter, otherwise we identify the limiter
+    # steps must not be smoothed by the safety rate limiter, otherwise the limiter would be identified instead
     args.max_joint_speed = max(args.max_joint_speed, 20.0)
 
     base = spec.REACH.DEFAULT_JOINT_POS

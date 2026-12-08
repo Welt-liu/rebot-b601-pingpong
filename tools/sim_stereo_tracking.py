@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""V0 of docs/ball_tracking_plan.md: the whole ball tracker on rendered stereo images, with exact ground truth.
+"""Offline test of the whole ball tracker on rendered stereo images, with exact ground truth.
 
 MuJoCo renders the two D435i infrared cameras at 90 fps (848x480, grayscale, pixel noise), the detector finds the
 ball in both images, the pair is triangulated, and the EKF fuses the measurements at their exposure times; every
@@ -11,7 +11,7 @@ measurement only becomes available `--latency-ms` after its exposure (USB + dete
     python tools/sim_stereo_tracking.py --onnx deploy/policies/catch_v3_it1499.onnx --mode loop --episodes 10
 
 The ball is rendered white and self-lit: the stand-in for a white (or retro-reflective) ball under an IR
-illuminator with a short exposure, i.e. the setup docs/ball_tracking_plan.md recommends for the real camera.
+illuminator with a short exposure, i.e. the setup docs/04_vision_and_ekf.md recommends for the real camera.
 """
 
 from __future__ import annotations
