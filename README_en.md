@@ -40,11 +40,9 @@
 - [Scene and Camera Layout](#scene-and-camera-layout)
 - [Hardware](#hardware)
 - [Safety](#safety)
-- [Roadmap and Status](#roadmap-and-status)
 - [Documentation](#documentation)
 - [Repository Structure](#repository-structure)
-- [FAQ](#faq)
-- [Acknowledgments](#acknowledgments) · [License](#license) · [Citation](#citation)
+- [License](#license)
 
 ## Introduction
 
@@ -349,18 +347,6 @@ All positions are **real**: arm poses from URDF forward kinematics, camera poses
 > [!WARNING]
 > The bouncing and rally policies move the arm **fast** (up to 6 rad/s at the joints). Keep people and objects out of the arm's reach and **keep a hand on the emergency stop**. Always run a new policy in **shadow mode** first (`--mode shadow`). Do not disable the watchdog. Keep sessions short, because J3 heats up during long bouncing runs. You use this project at your own risk.
 
-## Roadmap and Status
-
-| Item | Status | Notes |
-|---|---|---|
-| Reach (getting started) | Done | Checks the train → export → MuJoCo → real pipeline |
-| ① Ball balancing | Done | Real robot |
-| ② Ball bouncing | Done | Policy v10 on the real robot |
-| Arm-based camera calibration, paddle leveling, camera-bump detection | Done | [docs/03](docs/03_calibration.md) |
-| ③ Rally: safety zones, watchdog, phantom-ball test, first real balls | Done | Policy v4_explore |
-| ③ Rally: stereo pairing near the impact, v5 on the measured lob spread, reliable real returns | In progress | [demo 3 TODO](docs/demo3_table_tennis.md) |
-| English translation of the detailed docs | Planned | Contributions welcome |
-
 ## Documentation
 
 The detailed docs are in Chinese for now.
@@ -378,6 +364,14 @@ The detailed docs are in Chinese for now.
 | [Troubleshooting](docs/troubleshooting.md) | Power loss, bumped camera, new paddle |
 | [Print files](hardware/README.md) | STL / STEP / 3MF, print settings, assembly |
 | [Trained policies](deploy/policies/README.md) | Which file is which |
+
+**PPO study notes** (the training algorithm behind the bouncing and rally policies, derived from scratch; in Chinese):
+
+| Note | Content |
+|---|---|
+| [From policy gradient to PPO](docs/ppo_notes/01_PPO原理笔记_从策略梯度到PPO.pdf) | Main line: policy gradient → baseline → advantage and GAE → importance sampling → KL penalty / clip (10 pages) |
+| [Score-function estimation](docs/ppo_notes/02_策略梯度的核心_得分函数估计.pdf) | ∇θ log pθ(x) explained with a 1-D Gaussian example (6 pages) |
+| [PPO math, step-by-step derivation (annotated)](docs/ppo_notes/03_PPO数学概念整理与详细推导_批注版.pdf) | Cheat sheet + full derivation: policy gradient theorem, GAE, TRPO bound, natural gradient, clip (38 pages) |
 
 ## Repository Structure
 
@@ -398,87 +392,12 @@ rebot-b601-pingpong/
 ├── deploy/policies/           trained policies (.onnx / .npz / .pt)
 ├── hardware/                  paddle / probe / base CAD scripts and print files (CERN-OHL-W-2.0)
 ├── config/calib_example/      example camera extrinsics (for the rally in MuJoCo / training)
-├── docs/                      documentation and figures
+├── docs/                      documentation and figures (ppo_notes/: PPO study notes, Chinese)
 └── external/                  official repos you clone (not part of this repo)
 ```
 
 To change a parameter, edit only `source/rebot_lab/spec.py`, then run `python3 tools/make_urdf.py --task bounce` (or `return`) and retrain.
 
-## FAQ
-
-<details>
-<summary><b>The script waits for input / prints "[type yes]".</b></summary>
-
-Every arm motion asks for confirmation. In MuJoCo, add `--yes`. On the real robot, type `yes` on purpose.
-</details>
-
-<details>
-<summary><b><code>ModuleNotFoundError: No module named 'cv2'</code></b></summary>
-
-`pip install opencv-python`. The perception package imports OpenCV even when you only run MuJoCo.
-</details>
-
-<details>
-<summary><b><code>FileNotFoundError: … logs/calib/cams_to_base.json</code> when running the rally</b></summary>
-
-The rally needs a camera pose. Use the example (`cp config/calib_example/cams_to_base.json logs/calib/`) or calibrate your own camera.
-</details>
-
-<details>
-<summary><b>MuJoCo model or URDF not found</b></summary>
-
-Clone the two official repos into `external/` with exactly the folder names from Level 1, Step 1.
-</details>
-
-<details>
-<summary><b>Do I need to retrain after moving the camera or swapping the paddle?</b></summary>
-
-For bouncing, no: re-calibrate and re-level ([troubleshooting](docs/troubleshooting.md)). For the rally, fine-tune for a while, because its training simulates the camera's field of view.
-</details>
-
-<details>
-<summary><b>Can I use a different camera?</b></summary>
-
-Yes, if it gives the ball's 3D position in the robot base frame with a timestamp, at ≥ 60 fps and low latency. Send it to UDP 9870 as `{"t", "ball_base", "ray", "n"}` like `tools/ball_stream.py`. Prefer a global shutter.
-</details>
-
-<details>
-<summary><b>The ball is not detected on the real robot.</b></summary>
-
-The IR image is too dark. Add a halogen lamp (outside the image) or raise `--exposure` / `--gain` of `tools/ball_stream.py`.
-</details>
-
-<details>
-<summary><b>Does it work with the B601-DM version?</b></summary>
-
-Not tested. Motors, gains and URDF differ: it would need a DM backend in `real/drivers.py`, new values in `spec.py`, new URDFs and retraining.
-</details>
-
-## Acknowledgments
-
-- [Seeed Studio reBot Arm](https://github.com/Seeed-Projects/reBot-DevArm) for the arm, [reBotArm_control_py](https://github.com/Seeed-Projects/reBotArm_control_py) (motor SDK, URDF), [reBot-Isaacsim](https://github.com/Seeed-Projects/reBot-Isaacsim), and the official soft-gripper base model (`hardware/vendor/`).
-- [ReBot_Arm_DigitalTwin_RS](https://github.com/Yang-Ci/ReBot_Arm_DigitalTwin_RS) for the RS MuJoCo model.
-- [Isaac Lab](https://github.com/isaac-sim/IsaacLab), [rsl-rl](https://github.com/leggedrobotics/rsl_rl), [MuJoCo](https://github.com/google-deepmind/mujoco), [librealsense](https://github.com/IntelRealSense/librealsense).
-
 ## License
 
-| Part | License |
-|---|---|
-| Software (everything except `hardware/` and third-party files) | [Apache-2.0](LICENSE) |
-| Hardware design files in `hardware/` (CAD scripts, STL / STEP / 3MF) | [CERN-OHL-W-2.0](hardware/LICENSE) |
-| Third-party files (`hardware/vendor/`, meshes from Seeed's URDF in `assets/b601_rs/`) | CERN-OHL-W-2.0 (from Seeed reBot-DevArm), see [NOTICE](NOTICE) |
-
-This follows the split used by Seeed's [reBot-DevArm](https://github.com/Seeed-Projects/reBot-DevArm). This is a community project, not an official Seeed Studio product.
-
-## Citation
-
-```bibtex
-@misc{rebot_pingpong_2026,
-  title        = {reBot Ping-Pong: Ball Balancing, Bouncing and Rally on the reBot Arm B601-RS},
-  author       = {Yakamoz-27},
-  year         = {2026},
-  howpublished = {\url{https://github.com/Yakamoz-27/rebot-b601-pingpong}}
-}
-```
-
-Questions and bug reports: [GitHub Issues](https://github.com/Yakamoz-27/rebot-b601-pingpong/issues). Share your own setup or videos: [Discussions](https://github.com/Yakamoz-27/rebot-b601-pingpong/discussions).
+Code is [Apache-2.0](LICENSE); the print files in `hardware/` are [CERN-OHL-W-2.0](hardware/LICENSE). The arm meshes and the gripper base model come from Seeed's [reBot-DevArm](https://github.com/Seeed-Projects/reBot-DevArm) (CERN-OHL-W-2.0), see [NOTICE](NOTICE). This is a personal project, not an official Seeed Studio product.

@@ -2,6 +2,8 @@
 
 板球平衡用经典控制（[Demo 1](demo1_ball_balance.md)），**颠球和对打用强化学习**：Isaac Lab 3.0 里 4096 个环境并行，rsl-rl 的 PPO，导出后在 MuJoCo 里走真机部署代码做 sim2sim，再上真机。
 
+PPO 算法本身（策略梯度、GAE、重要性采样、clip）的推导见 [PPO 学习笔记](ppo_notes/)：先看 [01 原理主线](ppo_notes/01_PPO原理笔记_从策略梯度到PPO.pdf)，再看 [03 详细推导](ppo_notes/03_PPO数学概念整理与详细推导_批注版.pdf)。
+
 ## 1. 整体流程
 
 ```mermaid

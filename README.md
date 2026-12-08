@@ -40,11 +40,9 @@
 - [场景与相机布置](#场景与相机布置)
 - [硬件清单](#硬件清单)
 - [安全须知](#安全须知)
-- [路线图与状态](#路线图与状态)
 - [文档索引](#文档索引)
 - [仓库结构](#仓库结构)
-- [常见问题](#常见问题)
-- [致谢](#致谢) · [许可证](#许可证) · [引用](#引用)
+- [许可证](#许可证)
 
 ## 简介
 
@@ -348,18 +346,6 @@ sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开
 > [!WARNING]
 > 颠球和对打策略会让机械臂**快速运动**（关节最高 6 rad/s）。机械臂够得着的范围内不要有人和物品，**手放在急停旁边**。新策略一律先跑**影子模式**（`--mode shadow`），不要关看门狗。每次连续颠球不要太久（J3 会发热）。使用本项目的风险由使用者自行承担。
 
-## 路线图与状态
-
-| 项 | 状态 | 说明 |
-|---|---|---|
-| Reach（入门） | 完成 | 打通“训练 → 导出 → MuJoCo → 真机” |
-| ① 板球平衡 | 完成 | 真机 |
-| ② 颠球 | 完成 | 真机策略 v10 |
-| 机械臂标定相机、拍面调平、相机被碰检测 | 完成 | [docs/03](docs/03_calibration.md) |
-| ③ 对打：安全区、看门狗、虚拟来球测试、第一次真球 | 完成 | 策略 v4_explore |
-| ③ 对打：击球附近的双目配对、按实测来球分布训练 v5、真机稳定回球 | 进行中 | [demo 3 待办](docs/demo3_table_tennis.md) |
-| 详细文档的英文版 | 计划中 | 欢迎贡献 |
-
 ## 文档索引
 
 | 文档 | 内容 |
@@ -375,6 +361,14 @@ sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开
 | [故障恢复](docs/troubleshooting.md) | 断电、相机被碰、换拍子 |
 | [3D 打印文件](hardware/README.md) | STL / STEP / 3MF、打印参数、装配 |
 | [已训练的策略](deploy/policies/README.md) | 每个文件是什么 |
+
+**PPO 学习笔记**（颠球和对打策略用的训练算法，从零推导）：
+
+| 笔记 | 内容 |
+|---|---|
+| [PPO 原理笔记：从策略梯度到 PPO](docs/ppo_notes/01_PPO原理笔记_从策略梯度到PPO.pdf) | 主线：策略梯度 → baseline → 优势函数与 GAE → 重要性采样 → KL 惩罚 / clip（10 页） |
+| [策略梯度的核心：得分函数估计](docs/ppo_notes/02_策略梯度的核心_得分函数估计.pdf) | 用一维高斯的例子把 ∇θ log pθ(x) 讲清楚（6 页） |
+| [PPO 数学概念整理与详细推导（批注版）](docs/ppo_notes/03_PPO数学概念整理与详细推导_批注版.pdf) | 速查表 + 十三步完整推导：策略梯度定理、GAE、TRPO 下界、自然梯度、clip（38 页，带批注） |
 
 ## 仓库结构
 
@@ -395,87 +389,12 @@ rebot-b601-pingpong/
 ├── deploy/policies/           已训练好的策略（.onnx / .npz / .pt）
 ├── hardware/                  球拍、探针、底座的 CAD 脚本和打印文件（CERN-OHL-W-2.0）
 ├── config/calib_example/      示例相机外参（对打的 MuJoCo / 训练用）
-├── docs/                      文档和图片
+├── docs/                      文档和图片（ppo_notes/ 是 PPO 学习笔记）
 └── external/                  需要自己 clone 的官方仓库（不在本仓库里）
 ```
 
 **改参数的唯一规则**：只改 `source/rebot_lab/spec.py`，然后 `python3 tools/make_urdf.py --task bounce`（或 `return`），最后重新训练。
 
-## 常见问题
-
-<details>
-<summary><b>程序停住不动 / 打印 “[type yes]”</b></summary>
-
-每次机械臂动作前都要确认。MuJoCo 里加 `--yes`；真机上请有意识地输入 `yes`。
-</details>
-
-<details>
-<summary><b><code>ModuleNotFoundError: No module named 'cv2'</code></b></summary>
-
-`pip install opencv-python`。即使只跑 MuJoCo，感知模块也会导入 OpenCV。
-</details>
-
-<details>
-<summary><b>跑对打时 <code>FileNotFoundError: … logs/calib/cams_to_base.json</code></b></summary>
-
-对打需要一份相机位姿：用示例（`cp config/calib_example/cams_to_base.json logs/calib/`），或者标定你自己的相机。
-</details>
-
-<details>
-<summary><b>找不到 MuJoCo 模型或 URDF</b></summary>
-
-按级别 1 第 1 步，把两个官方仓库 clone 到 `external/`，文件夹名要完全一致。
-</details>
-
-<details>
-<summary><b>相机挪了 / 换了拍子，要重新训练吗？</b></summary>
-
-颠球不用：重新标定、重新调平就行（见[故障恢复](docs/troubleshooting.md)）。对打的训练会模拟相机视野，相机换位置后从当前模型接着训一段。
-</details>
-
-<details>
-<summary><b>能换别的相机吗？</b></summary>
-
-能，只要它能以 ≥ 60 fps、低延迟给出机器人底座系里球的 3D 位置和时间戳，按 `tools/ball_stream.py` 的格式 `{"t", "ball_base", "ray", "n"}` 发到 UDP 9870。最好是全局快门。
-</details>
-
-<details>
-<summary><b>真机上一个球都认不出来</b></summary>
-
-红外太暗：加卤素灯（灯管在画面外），或调大 `tools/ball_stream.py` 的 `--exposure` / `--gain`。
-</details>
-
-<details>
-<summary><b>B601-DM 版本能用吗？</b></summary>
-
-没测试过。电机、增益和 URDF 都不同：需要在 `real/drivers.py` 里加 DM 后端、改 `spec.py`、重新生成 URDF 并重新训练。
-</details>
-
-## 致谢
-
-- [Seeed Studio reBot Arm](https://github.com/Seeed-Projects/reBot-DevArm)：机械臂；[reBotArm_control_py](https://github.com/Seeed-Projects/reBotArm_control_py)（电机 SDK、URDF）；[reBot-Isaacsim](https://github.com/Seeed-Projects/reBot-Isaacsim)；官方柔性夹爪底座模型（`hardware/vendor/`）。
-- [ReBot_Arm_DigitalTwin_RS](https://github.com/Yang-Ci/ReBot_Arm_DigitalTwin_RS)：RS 版 MuJoCo 模型。
-- [Isaac Lab](https://github.com/isaac-sim/IsaacLab)、[rsl-rl](https://github.com/leggedrobotics/rsl_rl)、[MuJoCo](https://github.com/google-deepmind/mujoco)、[librealsense](https://github.com/IntelRealSense/librealsense)。
-
 ## 许可证
 
-| 部分 | 许可证 |
-|---|---|
-| 软件（`hardware/` 和第三方文件以外的全部内容） | [Apache-2.0](LICENSE) |
-| `hardware/` 里的硬件设计文件（CAD 脚本、STL / STEP / 3MF） | [CERN-OHL-W-2.0](hardware/LICENSE) |
-| 第三方文件（`hardware/vendor/`、`assets/b601_rs/` 里来自 Seeed URDF 的网格） | CERN-OHL-W-2.0（来自 Seeed reBot-DevArm），见 [NOTICE](NOTICE) |
-
-和 Seeed 官方 [reBot-DevArm](https://github.com/Seeed-Projects/reBot-DevArm) 的划分方式一致。本项目是社区项目，不是 Seeed Studio 官方产品。
-
-## 引用
-
-```bibtex
-@misc{rebot_pingpong_2026,
-  title        = {reBot Ping-Pong: Ball Balancing, Bouncing and Rally on the reBot Arm B601-RS},
-  author       = {Yakamoz-27},
-  year         = {2026},
-  howpublished = {\url{https://github.com/Yakamoz-27/rebot-b601-pingpong}}
-}
-```
-
-问题反馈：[GitHub Issues](https://github.com/Yakamoz-27/rebot-b601-pingpong/issues)；分享你的场景和视频：[Discussions](https://github.com/Yakamoz-27/rebot-b601-pingpong/discussions)。
+代码采用 [Apache-2.0](LICENSE)，`hardware/` 里的打印文件采用 [CERN-OHL-W-2.0](hardware/LICENSE)。机械臂网格和夹爪底座模型来自 Seeed 的 [reBot-DevArm](https://github.com/Seeed-Projects/reBot-DevArm)（CERN-OHL-W-2.0），见 [NOTICE](NOTICE)。这是个人项目，不是 Seeed 官方产品。
