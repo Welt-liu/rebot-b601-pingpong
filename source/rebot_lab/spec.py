@@ -83,7 +83,7 @@ class REACH:
     RESAMPLE_S = 4.0
     EPISODE_S = 8.0
 
-    # Observation layout (ORDER MATTERS, must match ReachEnvCfg.ObservationsCfg.PolicyCfg):
+    # Observation layout (order matters, must match ReachEnvCfg.ObservationsCfg.PolicyCfg):
     #   joint_pos_rel(6) | joint_vel(6) | target pos(3) + quat wxyz(4) in base frame | last_action(6)
     OBS_DIM = 6 + 6 + 7 + 6
     ACT_DIM = 6
@@ -134,7 +134,7 @@ class BOUNCE:
     HIT_MIN_UP_SPEED = 1.4  # m/s, a hit only counts above this (sqrt(g * TARGET_APEX), ~10 cm up)
     EPISODE_S = 10.0
 
-    # Observation layout (ORDER MATTERS, see BounceEnvCfg.ObservationsCfg.PolicyCfg):
+    # Observation layout (order matters, see BounceEnvCfg.ObservationsCfg.PolicyCfg):
     #   joint_pos_rel(6) | joint_vel(6) | ball pos in base frame(3) | ball vel in base frame(3) | last_action(6)
     OBS_DIM = 6 + 6 + 3 + 3 + 6
     ACT_DIM = 6

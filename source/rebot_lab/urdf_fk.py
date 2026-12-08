@@ -1,7 +1,6 @@
 """Minimal URDF forward kinematics in pure numpy (no ROS / Pinocchio / Isaac needed).
 
 Used for:
-  * picking a sensible default pose (tools/pick_default_pose.py)
   * cross-checking Isaac Lab / MuJoCo against the URDF (scripts/check_fk.py, tools/check_mujoco_fk.py)
   * deploy-time safety checks on the real arm (real/deploy_reach.py refuses targets that put the
     end effector below the table)

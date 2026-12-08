@@ -2,7 +2,7 @@
 incoming ball per episode: the player's lob from 1.5-2 m in front (drag, Magnus, random spin, 0.5-0.8 s flight); the
 paddle, tilted toward the player, meets it with an upward stroke and sends it back on a lob.
 
-Actor observation, 25 dims, ORDER MATTERS (the deploy builds the same vector):
+Actor observation, 25 dims, order matters (the deploy builds the same vector):
     joint_pos_rel as read by the encoders(6) | joint_vel(6) | ball p(3), v(3), seen(1) from the side D435i | last_action(6)
 Critic (training only): true joints, true ball (p, v), paddle pose, hit flag + spin + air parameters, hidden joint
 zero errors, last action.
