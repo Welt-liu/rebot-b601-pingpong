@@ -46,7 +46,9 @@
 - 训练时把真机的各种毛病都加进去了：指令延迟、关节摩擦、零点误差、看不见的拍面倾斜、相机噪声。策略看到的球和真机上一样，来自同一个卡尔曼滤波器。
 - `--backend mujoco` 和 `--backend real` 只是换驱动。策略先在 MuJoCo 里跑通，再上真机跑影子模式，最后才真动。
 
-如果你用 Claude Code、Codex、Cursor 这类编程 agent，直接让它读 [AGENTS.md](AGENTS.md)。里面按顺序写了真机部署的步骤，以及在真机上哪些事不能做。
+### 用 Claude Code、Codex、Cursor 这类编程 agent？直接让它读 [AGENTS.md](AGENTS.md)
+
+里面按顺序写了真机部署的步骤，以及在真机上哪些事不能做。
 
 ## 三个 Demo
 
@@ -155,6 +157,8 @@ git clone --depth 1 https://github.com/Seeed-Projects/reBotArm_control_py.git ex
 git clone --depth 1 https://github.com/Yang-Ci/ReBot_Arm_DigitalTwin_RS.git  external/ReBot_Arm_DigitalTwin_RS  # MuJoCo 模型
 ```
 
+测试用的版本是 reBotArm_control_py `131dcf2` 和 ReBot_Arm_DigitalTwin_RS `f1b95a6`。如果哪个仓库更新后跑不通，去掉 `--depth 1` 重新克隆，再 `git checkout` 到这个提交。
+
 建 Python 环境：
 
 ```bash
@@ -169,7 +173,7 @@ python real/balance_ball.py --backend mujoco --yes --episodes 3
 python real/balance_ball.py --backend mujoco --yes --episodes 3 --sim-drop-height 0.2    # 从 20 cm 高处丢下
 ```
 
-颠球。从 15–40 cm 放 5 个球，每个最多颠 30 s：
+颠球。一共 5 个球，每个最多颠 30 s。球从 15–40 cm 高处落下，或者（四次里有一次）直接放在拍子上起颠：
 
 ```bash
 python real/deploy_bounce.py --backend mujoco --policy deploy/policies/bounce_v10_it7996.npz --yes
@@ -182,9 +186,9 @@ mkdir -p logs/calib && cp config/calib_example/cams_to_base.json logs/calib/
 python real/deploy_return.py --backend mujoco --policy deploy/policies/return_lob_v4_explore_it4500.npz --yes
 ```
 
-输出里有 `skipped (path outside the hit zone)` 是正常的，只有穿过击球区的球才会打。
+输出里有 `skipped (path outside the hit zone)` 是正常的，只有穿过击球区的球才会打。拷过来的相机位姿只是示例，标定真机相机之前先删掉 `logs/calib/cams_to_base.json`，免得在真机上误用。
 
-以上命令加 `--viewer` 可以打开 MuJoCo 窗口看；对打还可以加 `--video logs/return.mp4` 录视频。每次运行都会在 `logs/` 下写一个 CSV。
+以上命令加 `--viewer` 可以打开 MuJoCo 窗口看；对打还可以加 `--video logs/return.mp4` 录视频（要先 `pip install imageio imageio-ffmpeg`）。每次运行都会在 `logs/` 下写一个 CSV。
 
 ### 级别 2：在 Isaac Lab 里训练
 
@@ -197,7 +201,7 @@ git clone --branch v3.0.0 --depth 1 https://github.com/isaac-sim/IsaacLab.git ~/
 cd ~/IsaacLab3 && ./isaaclab.sh -i 'rl[rsl-rl],visualizer[kit]' && cd -
 ```
 
-`il.sh` 用 Isaac Lab 的 Python 跑脚本，默认路径是 `~/miniforge3/envs/env_isaaclab3` 和 `~/IsaacLab3`，不一样的话设 `ISAACLAB_ENV` / `ISAACLAB_DIR`。第一次启动要编译着色器，等几分钟。
+`il.sh` 用 Isaac Lab 的 Python 跑脚本，默认路径是 `~/miniforge3/envs/env_isaaclab3` 和 `~/IsaacLab3`，不一样的话设 `ISAACLAB_ENV`（环境名，或者 conda 环境的完整路径）/ `ISAACLAB_DIR`。第一次启动要编译着色器，等几分钟。
 
 ```bash
 # 颠球（对打用 --task Rebot-B601-Return-v4）
@@ -221,9 +225,9 @@ sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开
 
 每个 demo 的文档里都有完整的复现路线和每一步的检查：[板球平衡](docs/demo1_ball_balance.md#复现路线)、[颠球](docs/demo2_ball_bounce.md#复现路线)、[对打](docs/demo3_table_tennis.md#复现路线)。板球平衡不需要标定，最容易上手，建议从它开始。颠球和对打第一次上真机按这个顺序来：
 
-1. 打印并装好球拍（[hardware/README.md](hardware/README.md)）。
-2. 把 D435i 放到机械臂旁边，用 `python tools/view_check.py` 检查视野（[docs/02](docs/02_scene_and_cameras.md)）。
-3. 用机械臂标定相机：`python real/calibrate_cams.py`（[docs/03](docs/03_calibration.md)），误差中位要 < 5 mm。
+1. 打印并装好球拍（[hardware/README_zh.md](hardware/README_zh.md)）。
+2. 把 D435i 放到机械臂旁边，让机械臂停在颠球姿态（`python real/goto_pose.py --backend real`，到位后不要按回车），再用 `python tools/view_check.py` 检查视野（[docs/02](docs/02_scene_and_cameras.md)）。
+3. 用机械臂标定相机：`python real/calibrate_cams.py`，贴了黑片要加 `--face-layer-mm 0.8`（[docs/03](docs/03_calibration.md)），误差中位要 < 5 mm。
 4. 录一次认球参数：`python real/goto_pose.py --backend real --record 25`。
 5. 拍面调平：`python real/goto_pose.py --backend real --target bounce --level-check`，然后 `python tools/apply_level_check.py`。
 
@@ -240,7 +244,7 @@ sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开
 容易踩的坑：
 
 - `ball_stream.py` 启动后的前 3 s 在记录空场景，这段时间拍子上别放球，手也别进画面。
-- 板球平衡的跟踪器找的是白色拍面。贴了黑片就先揭掉，或者改用腕部相机（`--ball-source wrist`）。
+- 板球平衡的跟踪器找的是白色拍面，贴了黑片要先揭掉。用腕部相机（`--ball-source wrist`）也一样，启动时还是要靠 D435i 先找到一次拍面。
 - 对打：每次虚拟来球、影子模式或真机运行后都跑一下 `python tools/check_return_log.py`。策略跑到训练里没见过的状态时会把几个关节一起推到极限，它会报警告。
 - 断电、相机被碰、换了拍子，看[故障恢复](docs/troubleshooting.md)。
 
@@ -272,7 +276,7 @@ sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开
 | 主相机 | Intel RealSense D435i | 1 | 用左右红外（全局快门，90 fps），彩色只在标定时用 |
 | 顶部相机 | 500 万像素 USB 相机，30 fps | 1 | 俯视；标定和录认球参数时要用 |
 | 腕部相机（可选） | 720P USB 相机，30 fps | 1 | 和拍子固定在一起，只有板球平衡用 |
-| 球拍 | 打印一体件 `paddle_tcp`，Ø150 mm，PLA，约 99 g | 1 | 装在夹爪两个 TCP 底座之间，见 [hardware/](hardware/README.md) |
+| 球拍 | 打印一体件 `paddle_tcp`，Ø150 mm，白色 PLA，约 99 g | 1 | 装在夹爪两个 TCP 底座之间，见 [hardware/](hardware/README_zh.md) |
 | 拍面贴片 | 打印的哑光黑片 `face_sheet_D149_T0.8` | 1 | 方便把球分割出来 |
 | 标定探针（可选） | 打印的 `ball_probe_tcp` + 一个球 | 1 | 也可以直接把球用胶带贴在拍面中心 |
 | 五金 | M2.5×12 内六角、螺母、平垫 | 各 4 | 和官方 XYZ 坐标轴工具同一套 |
@@ -294,7 +298,7 @@ sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开
 - [05 训练](docs/05_training.md)：Isaac Lab 环境、PPO、观测、奖励、随机化、训练命令
 - [Demo 1 板球平衡](docs/demo1_ball_balance.md)、[Demo 2 颠球](docs/demo2_ball_bounce.md)、[Demo 3 对打](docs/demo3_table_tennis.md)
 - [故障恢复](docs/troubleshooting.md)：断电、相机被碰、换拍子
-- [打印文件](hardware/README.md)、[训练好的策略](deploy/policies/README.md)
+- [打印文件](hardware/README_zh.md)、[训练好的策略](deploy/policies/README_zh.md)
 - [AGENTS.md](AGENTS.md)：给编程 agent 看的真机部署步骤（英文）
 
 PPO 学习笔记（颠球和对打用的训练算法）：
@@ -326,7 +330,7 @@ rebot-b601-pingpong/
 └── external/                  自己 clone 的官方仓库（不在本仓库里）
 ```
 
-参数都在 `source/rebot_lab/spec.py`。改了机器人或球拍相关的参数后，跑一下 `python3 tools/make_urdf.py --task bounce`（或 `return`），再重新训练。
+参数都在 `source/rebot_lab/spec.py`。改了机器人或球拍相关的参数后，跑一下 `python3 tools/make_urdf.py --task bounce`（对打是先 `--task return` 再 `--task return_v4`），再重新训练。
 
 ## 许可证
 

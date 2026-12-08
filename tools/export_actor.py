@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Export the actor of an rsl-rl checkpoint (MLP + ELU, no observation normalization) to ONNX (input "obs", output
 "actions", batch 1: what eval_bounce.py / sim2sim_bounce.py use) and to .npz (real/deploy_bounce.py, numpy only).
-Use this when Isaac Lab's play script is not convenient (Isaac Lab 3 changed its CLI).
+Use this when Isaac Lab's play script is not convenient (Isaac Lab 3 changed its CLI). Needs torch: run it in the
+Isaac Lab environment (env_isaaclab3).
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/export_actor.py logs/rsl_rl/rebot_b601_bounce/<run>/model_2999.pt \\
+    python tools/export_actor.py logs/rsl_rl/rebot_b601_bounce/<run>/model_2999.pt \\
         deploy/policies/bounce_v5_it2999
 """
 

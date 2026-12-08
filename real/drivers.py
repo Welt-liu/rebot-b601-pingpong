@@ -182,7 +182,7 @@ class RealRebotDriver(BaseDriver):
 
     def __init__(
         self,
-        hw_yaml: str = "rebotarm_rs.yaml",
+        hw_yaml: str = str(Path(__file__).resolve().parent / "config" / "rebotarm_rs_arm_only.yaml"),
         sdk_root: Path = spec.SDK_ROOT,
         kp: np.ndarray = spec.MIT_KP,
         kd: np.ndarray = spec.MIT_KD,
@@ -491,7 +491,8 @@ def add_driver_args(parser) -> None:
     g = parser.add_argument_group("robot")
     g.add_argument("--backend", choices=["mujoco", "real"], default="mujoco",
                    help="mujoco = dry run on the official MuJoCo model (default), real = the arm")
-    g.add_argument("--hw-config", default="rebotarm_rs.yaml", help="SDK hardware yaml (in external/reBotArm_control_py/config)")
+    g.add_argument("--hw-config", default=str(Path(__file__).resolve().parent / "config" / "rebotarm_rs_arm_only.yaml"),
+                   help="SDK hardware yaml (default: the arm-only copy, the gripper motor is never connected)")
     g.add_argument("--loop-hz", type=float, default=200.0, help="rate of the MIT command/feedback loop")
     g.add_argument("--max-joint-speed", type=float, default=spec.REACH.MAX_JOINT_SPEED,
                    help="safety cap on how fast the commanded target may move (rad/s)")

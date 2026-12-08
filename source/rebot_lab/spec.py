@@ -406,7 +406,7 @@ class CATCH(BOUNCE):
     #    up to one 20 ms policy period of waiting: ~25-60 ms expected. Train 0-80 ms, constant per episode.
     #  policy -> motor: Python -> USB-CAN -> CAN 1 Mbps -> motor, SDK loop 500 Hz: ~2-10 ms; the joint-state feedback
     #    (CAN reply + finite-difference velocity) adds a few ms more. Train 0-30 ms on the command (physics steps).
-    # Replace these ranges by the measured values (docs/catch_sim2real.md, steps 2-3) and retrain.
+    # Replace these ranges by the values measured on your own setup and retrain.
     BALL_OBS_DELAY_STEPS = (0, 4)  # policy steps (x 20 ms)
     BALL_POS_NOISE = 0.005  # m (std), tracker noise
     BALL_VEL_NOISE = 0.05  # m/s (std), EKF velocity noise

@@ -5,7 +5,7 @@
     python tools_docs/make_banner.py --tiles bounce_real.jpg balance_real.jpg return_real.jpg \
         --labels "Real robot · bounce" "Real robot · balance" "Rally (WIP)"
 
-Writes docs/images/banner.png. Needs Pillow and the Noto Sans CJK font (fonts-noto-cjk).
+Writes docs/images/banner.png. Needs Pillow and the Noto Sans CJK font (fonts-noto-cjk), falls back to DejaVu Sans.
 Swap in real-robot frames (e.g. posters made by tools_docs/make_readme_media.py) once you have videos.
 """
 
@@ -94,7 +94,7 @@ def main():
     g.ellipse((x, 124, x + 38, 162), fill=ORANGE)  # the ball
     g.text((x + 54, 106), "reBot Ping-Pong", font=font(58, bold=True), fill=WHITE)
     g.text((x, 186), "Balance · Bounce · Rally", font=font(34, bold=True), fill=ORANGE)
-    g.text((x, 236), "板球平衡 · 颠球 · 对打", font=font(28), fill=GRAY)
+    g.text((x, 236), "ball balancing · bouncing · lob rally", font=font(28), fill=GRAY)
 
     lines = ["6-DoF desktop arm + 3D-printed paddle", "RealSense D435i IR stereo @ 90 fps + EKF",
              "Isaac Lab PPO  →  MuJoCo  →  real robot"]

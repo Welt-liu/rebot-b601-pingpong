@@ -19,8 +19,8 @@
   * joint window = the joints that reach the hit zone (5 face directions) +- STROKE_DEG, at least JOINT_MARGIN from
                 the hardware limits (the policy's action range)
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/return_workspace.py
-    -> logs/calib/return_workspace.json (zones, joint window) + .npz (grids) + docs/report/fig_return_workspace.png
+    python tools/return_workspace.py
+    -> logs/calib/return_workspace.json (zones, joint window) + .npz (grids) + docs/images/fig_return_workspace.png
 """
 
 from __future__ import annotations
@@ -313,25 +313,25 @@ def figure(reach, safe, safe_hit, face0):
     k = int(np.argmin(abs(ZS - np.mean(HIT["z"]))))
     ext = [YS[0] - GRID / 2, YS[-1] + GRID / 2, XS[0] - GRID / 2, XS[-1] + GRID / 2]
     a1.imshow(lev[:, :, k], origin="lower", extent=ext, cmap=cmap, vmin=0, vmax=3, interpolation="nearest", aspect="equal")
-    for zone, ls, lab in ((HIT, "-", "击球区"), (MOTION, "--", "动作区")):
+    for zone, ls, lab in ((HIT, "-", "hit zone"), (MOTION, "--", "motion zone")):
         ph = np.radians(np.linspace(-zone["phi_deg"], zone["phi_deg"], 60))
         r0, r1 = zone["r"]
         xs = np.r_[r0 * np.cos(ph), r1 * np.cos(ph[::-1]), r0 * np.cos(ph[0])]
         ys = np.r_[r0 * np.sin(ph), r1 * np.sin(ph[::-1]), r0 * np.sin(ph[0])]
         a1.plot(ys, xs, ls, color="#184f95", lw=2)
-        a1.text(0.0, r1 + 0.012 if lab == "动作区" else r1 - 0.012, lab, color="#0d366b", fontsize=10.5, ha="center",
-                va="bottom" if lab == "动作区" else "top", fontweight="bold")
+        a1.text(0.0, r1 + 0.012 if lab == "motion zone" else r1 - 0.012, lab, color="#0d366b", fontsize=10.5, ha="center",
+                va="bottom" if lab == "motion zone" else "top", fontweight="bold")
     a1.plot(face0[1], face0[0], "o", color="#e34948", ms=8)
-    a1.text(face0[1] + 0.02, face0[0], "拍子准备位置", color=INK, fontsize=9, ha="right", va="center")
+    a1.text(face0[1] + 0.02, face0[0], "paddle ready position", color=INK, fontsize=9, ha="right", va="center")
     a1.plot(0, 0, "s", color=INK, ms=10)
-    a1.text(0, -0.04, "底座", ha="center", va="top", fontsize=9, color=INK2)
+    a1.text(0, -0.04, "base", ha="center", va="top", fontsize=9, color=INK2)
     a1.annotate("", xy=(0, 0.84), xytext=(0, 0.74), arrowprops=dict(arrowstyle="->", color=MUTED))
-    a1.text(-0.02, 0.80, "人在这边（x 1.0–1.4 m）", fontsize=9, color=INK2, ha="left")
+    a1.text(-0.02, 0.80, "player this way (x 1.0–1.4 m)", fontsize=9, color=INK2, ha="left")
     a1.set_xlim(0.65, -0.62)
     a1.set_ylim(-0.08, 0.86)
-    a1.set_xlabel("y（m，+ = 机械臂左侧）", color=INK2)
-    a1.set_ylabel("x（m，朝人）", color=INK2)
-    a1.set_title(f"俯视（高度 z = {ZS[k]:.3f} m）", fontsize=11, color=INK, loc="left")
+    a1.set_xlabel("y (m, + = arm's left)", color=INK2)
+    a1.set_ylabel("x (m, toward the player)", color=INK2)
+    a1.set_title(f"top view (height z = {ZS[k]:.3f} m)", fontsize=11, color=INK, loc="left")
     j = int(np.argmin(abs(YS - 0.0)))
     a2.imshow(lev[:, j, :].T, origin="lower", extent=[XS[0] - GRID / 2, XS[-1] + GRID / 2, ZS[0] - GRID / 2, ZS[-1] + GRID / 2],
               cmap=cmap, vmin=0, vmax=3, interpolation="nearest", aspect="equal")
@@ -340,23 +340,23 @@ def figure(reach, safe, safe_hit, face0):
         z0, z1 = zone["z"]
         a2.plot([r0, r1, r1, r0, r0], [z0, z0, z1, z1, z0], ls, color="#184f95", lw=2)
     a2.axhline(0, color=MUTED, lw=1)
-    a2.text(0.72, 0.01, "桌面", fontsize=9, color=INK2, va="bottom")
-    a2.set_xlabel("x（m，机械臂正前方 y = 0 的竖直剖面）", color=INK2)
+    a2.text(0.72, 0.01, "table", fontsize=9, color=INK2, va="bottom")
+    a2.set_xlabel("x (m, vertical section at y = 0, straight ahead)", color=INK2)
     a2.set_ylabel("z（m）", color=INK2)
-    a2.set_title("侧视（竖直剖面）", fontsize=11, color=INK, loc="left")
+    a2.set_title("side view (vertical section)", fontsize=11, color=INK, loc="left")
     from matplotlib.patches import Patch
 
-    fig.legend(handles=[Patch(color="#e1e0d9", label="够得到（硬件极限内、不碰撞，拍面正对人）"),
-                        Patch(color="#b7d3f6", label="安全（关节离极限 ≥ 20°、远离奇异、间隙 ≥ 3 cm）"),
-                        Patch(color="#5598e7", label="安全且拍面能左右下各转 15° 瞄准")],
+    fig.legend(handles=[Patch(color="#e1e0d9", label="reachable (inside hardware limits, no collision, face toward the player)"),
+                        Patch(color="#b7d3f6", label="safe (joints ≥ 20° from limits, away from singular poses, clearance ≥ 3 cm)"),
+                        Patch(color="#5598e7", label="safe, and the face can turn 15° left / right / down to aim")],
                loc="lower center", ncol=3, frameon=False, fontsize=9.5)
     for a in (a1, a2):
         for sp in ("top", "right"):
             a.spines[sp].set_visible(False)
         a.tick_params(colors=MUTED, labelsize=9)
-    fig.suptitle("拍子中心的活动范围（准备击球姿态，拍面后仰 30° 正对人）", x=0.01, ha="left", fontsize=13, color=INK)
+    fig.suptitle("Where the paddle center can go (ready pose, face tilted back 30° toward the player)", x=0.01, ha="left", fontsize=13, color=INK)
     fig.tight_layout(rect=(0, 0.06, 1, 0.95))
-    out = ROOT / "docs" / "report" / "fig_return_workspace.png"
+    out = ROOT / "docs" / "images" / "fig_return_workspace.png"
     fig.savefig(out, dpi=130, facecolor="#fcfcfb")
     print("figure:", out)
 

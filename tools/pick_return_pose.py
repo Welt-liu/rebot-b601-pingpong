@@ -5,7 +5,7 @@ its normal), the margin to the joint limits, the hitting window (face positions 
 direction within --max-dq rad of every joint) and how long the D435i sees a ball coming from the player before it
 reaches the face (logs/calib/cams_to_base.json).
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/pick_return_pose.py
+    python tools/pick_return_pose.py
 """
 
 from __future__ import annotations

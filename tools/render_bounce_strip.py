@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render a strip of MuJoCo frames of a bounce policy (for reports / sanity checks).
 
-    MUJOCO_GL=egl python tools/render_bounce_strip.py --onnx <policy.onnx> -o docs/report/fig_bounce_strip.png
+    MUJOCO_GL=egl python tools/render_bounce_strip.py --onnx <policy.onnx> -o logs/figures/fig_bounce_strip.png
 """
 
 from __future__ import annotations

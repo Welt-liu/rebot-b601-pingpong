@@ -321,7 +321,7 @@ def main() -> None:
             import signal
             import subprocess
 
-            py = Path.home() / "miniforge3" / "envs" / "graspnet" / "bin" / "python"
+            py = Path(sys.executable)
             print("\n>>> 拍面已放平，机械臂保持不动。灯光测试：每种灯光拍两次（球拿开 / 球放在拍子中心），"
                   "按屏幕提示做。Ctrl+C 只会停止测试，机械臂不动。", flush=True)
             old_int = signal.signal(signal.SIGINT, signal.SIG_IGN)
@@ -334,7 +334,7 @@ def main() -> None:
             import signal
             import subprocess
 
-            py = Path.home() / "miniforge3" / "envs" / "graspnet" / "bin" / "python"  # has pyrealsense2 / OpenCV
+            py = Path(sys.executable)  # the same environment (pyrealsense2 / OpenCV)
             tools = ROOT / "tools"
             while True:
                 d_name = "D435i 红外 90 Hz" if a.record_d435 == "ir" else "D435i 彩色 60 Hz"

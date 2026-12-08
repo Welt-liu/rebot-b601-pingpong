@@ -2,7 +2,7 @@
 """Progress report of a lob-rally run: training numbers (last 30 iterations), the checkpoint in MuJoCo through the
 real deploy code (2 x 10 balls in parallel), and the training-curve figure.
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/report_return.py lob_v2_stroke 300
+    python tools/report_return.py lob_v2_stroke 300
 """
 
 import subprocess
@@ -88,7 +88,7 @@ def main() -> None:
         for line in v4lines:
             print("MuJoCo " + line)
     subprocess.run([PY, str(ROOT / "tools" / "plot_return_training.py"), "lob_v2", "lob_v3", name], capture_output=True)
-    print("figure: docs/report/fig_return_training.png")
+    print("figure: logs/figures/fig_return_training.png")
 
 
 if __name__ == "__main__":

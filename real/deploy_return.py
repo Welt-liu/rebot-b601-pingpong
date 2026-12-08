@@ -3,7 +3,7 @@
 it with the face-up paddle tilted toward the player and sends it back. MuJoCo and the real arm run the SAME code.
 
     # MuJoCo: the player's lobs with drag / spin, the side D435i as measured (frustum, noise along its ray, latency)
-    ~/miniforge3/envs/env_isaaclab3/bin/python real/deploy_return.py --backend mujoco --policy deploy/policies/X.npz --balls 30
+    python real/deploy_return.py --backend mujoco --policy deploy/policies/X.npz --balls 30
     # real arm: tools/ball_stream.py --volume return running in another terminal
     python real/deploy_return.py --backend real --policy deploy/policies/X.npz --mode shadow   # arm still
     python real/deploy_return.py --backend real --policy deploy/policies/X.npz                 # rally

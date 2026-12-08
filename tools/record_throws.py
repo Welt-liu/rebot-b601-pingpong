@@ -17,10 +17,10 @@ quadratic drag; robust, weighted by the D435i's noise: mostly along its viewing 
   bounce          if it hit the still paddle: normal restitution e (training: 0.70-0.90) and the tangential ratio
 
 Ctrl+C (or --balls N): summary, the training ranges this suggests (+ margins), logs/throws/<time>.jsonl and a figure
-docs/report/fig_throws_<time>.png.
+logs/figures/fig_throws_<time>.png.
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/record_throws.py [--balls 20]
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/record_throws.py --test 30     # synthetic check of the fitting
+    python tools/record_throws.py [--balls 20]
+    python tools/record_throws.py --test 30     # synthetic check of the fitting
 """
 
 from __future__ import annotations
@@ -306,7 +306,8 @@ def figure(results, stamp):
         for sp in ("top", "right"):
             a.spines[sp].set_visible(False)
     fig.tight_layout()
-    out = ROOT / "docs" / "report" / f"fig_throws_{stamp}.png"
+    out = ROOT / "logs" / "figures" / f"fig_throws_{stamp}.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=120)
     print("figure:", out)
 

@@ -7,7 +7,7 @@ drawn at exactly 300 dpi:
 
     python tools/make_charuco_board.py
 
-Writes docs/calib/charuco_A4.pdf (print at 100 %, NOT "fit to page"), charuco_A4.png and charuco_board.json (board
+Writes hardware/calibration/charuco_A4.pdf (print at 100 %, NOT "fit to page"), charuco_A4.png and charuco_board.json (board
 definition read by the calibration). A 100 mm scale bar is printed under the board to check the print scale; the
 real square size is measured with a ruler after printing and given to the calibration (--square-mm).
 """
@@ -22,7 +22,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "docs" / "calib"
+OUT = ROOT / "hardware" / "calibration"
 DPI = 300
 MM = DPI / 25.4  # pixels per mm
 SQUARES = (7, 5)
@@ -55,9 +55,9 @@ def main() -> None:
     page.paste(Image.fromarray(img), (x0, y0))
     dr = ImageDraw.Draw(page)
     f_small = ImageFont.truetype(FONT, 38)
-    dr.text((x0, y0 - 95), f"ChArUco {SQUARES[0]}x{SQUARES[1]}  {DICT}  方格 {sq_mm:.2f} mm  标记 {mk_mm:.2f} mm   "
-                           "打印：实际大小 / 100 %（不要“适合页面”）", fill=0, font=f_small)
-    dr.text((x0, y0 - 50), "贴在平整的硬板上；打印后用尺子量一个方格的边长，标定时用 --square-mm 填进去",
+    dr.text((x0, y0 - 95), f"ChArUco {SQUARES[0]}x{SQUARES[1]}  {DICT}  square {sq_mm:.2f} mm  marker {mk_mm:.2f} mm   "
+                           "print at actual size / 100 % (not \"fit to page\")", fill=0, font=f_small)
+    dr.text((x0, y0 - 50), "Glue it to a flat rigid board. Measure one square with a ruler after printing and pass it as --square-mm",
             fill=0, font=f_small)
     # 100 mm scale bar under the board
     ys = y0 + H + 55
@@ -68,8 +68,8 @@ def main() -> None:
         dr.line([(x, ys - (28 if k % 5 == 0 else 16)), (x, ys)], fill=0, width=3)
     dr.text((x0 - 10, ys + 8), "0", fill=0, font=f_small)
     dr.text((x0 + L - 40, ys + 8), "100 mm", fill=0, font=f_small)
-    dr.text((x0 + L + 170, ys - 20), "← 量一下这条线：应该正好 100 mm（不是的话打印被缩放了）", fill=0, font=f_small)
-    dr.text((x0 + L + 170, ys + 28), "横向、纵向各量 5 个方格：两边应该一样长（不一样 = 打印被拉伸，要重新打印）",
+    dr.text((x0 + L + 170, ys - 20), "← this line must measure exactly 100 mm (if not, the print was scaled)", fill=0, font=f_small)
+    dr.text((x0 + L + 170, ys + 28), "5 squares across = 5 squares down in length (if not, the print is stretched: reprint)",
             fill=0, font=f_small)
 
     page.save(OUT / "charuco_A4.pdf", resolution=float(DPI))

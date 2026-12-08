@@ -5,7 +5,7 @@ Runs the policy in the MuJoCo sim2sim scene (same loop as tools/sim2sim_bounce.p
 the joint velocity and the torque the MIT controller would ask the motor for: tau = kp*(q* - q) - kd*dq.
 
     python tools/analyze_bounce_effort.py --onnx deploy/policies/bounce_v4_tcp_it1499.onnx --episodes 5 \
-        --plot docs/report/fig_bounce_v4_effort.png
+        --plot logs/figures/fig_bounce_v4_effort.png
 
 Motor data (output side, 48 V; Seeed / RobStride product pages, 2026-12):
   RS-06 (joint1-3): rated 11 N*m @ 100 rpm, peak 36 N*m, no-load 480 rpm (50 rad/s)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Top camera intrinsics (focal length, image centre, lens distortion) from the printed ChArUco board.
 
-Print docs/calib/charuco_A4.pdf at 100 % (not "fit to page": the scale bar must measure 100 mm and 5 squares must
+Print hardware/calibration/charuco_A4.pdf at 100 % (not "fit to page": the scale bar must measure 100 mm and 5 squares must
 be as long across as down), stick it FLAT on a stiff board. The arm can stay folded; nothing else may use the top
 camera (close tools/two_cam_live_view.py first). Then:
 
@@ -44,7 +44,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-BOARD_JSON = ROOT / "docs" / "calib" / "charuco_board.json"
+BOARD_JSON = ROOT / "hardware" / "calibration" / "charuco_board.json"
 OUT = ROOT / "logs" / "calib"
 TOP_JSON = OUT / "top_intrinsics.json"
 W, H = 1280, 720

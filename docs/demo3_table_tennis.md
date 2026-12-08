@@ -1,5 +1,7 @@
 # Demo 3：对打（高吊球回球），还在优化中
 
+[English](en/demo3_table_tennis.md) | **中文**
+
 > **对打还在开发中，建议在本地自己训练、部署，并等待后续版本更新。** 机械臂这边（安全区、看门狗、挥拍）已经在真机上跑通，击球附近的双目配对和来球分布还在改。仓库里的 `return_lob_v4_explore_it4500` 是按我的相机位置训练的，你的相机布置不同时不一定能直接用（原因见[相机对这个策略有多重要](#相机对这个策略有多重要)）。最好先完成真机标定，再用自己的标定在本地重新训练（第 2 步），然后按下面的路线一步步检测。第一次上真机只用很轻的吊球。
 
 人站在机械臂正前方 1.0–1.4 m，把球斜着打或抛过来（吊球）。拍面朝人后仰约 30°，先收拍再从下往上托，把球同样以吊球送回人手边。没有球台，球不落地。
@@ -29,7 +31,7 @@
 ```bash
 mkdir -p logs/calib && cp config/calib_example/cams_to_base.json logs/calib/
 python real/deploy_return.py --backend mujoco --policy deploy/policies/return_lob_v4_explore_it4500.npz --yes --balls 20
-python real/deploy_return.py --backend mujoco --policy deploy/policies/return_lob_v4_explore_it4500.npz --yes --video logs/return.mp4
+python real/deploy_return.py --backend mujoco --policy deploy/policies/return_lob_v4_explore_it4500.npz --yes --video logs/return.mp4   # --video 要先 pip install imageio imageio-ffmpeg
 ```
 
 每个球打印一行结果，最后有汇总。`skipped (path outside the hit zone)` 是正常的，只有预测轨迹穿过击球区的球才会打。汇总里 `safety stops: 0` 才对。
@@ -165,7 +167,7 @@ pkill -f ball_stream.py                    # 结束后关掉相机进程
 
 ![工作空间](images/fig_return_workspace.png)
 
-`tools/return_workspace.py` 在 2.5 cm 网格上对拍子中心做逆解（从准备姿态出发，保持同一分支，拍面法线和准备姿态的法线相同），用 MuJoCo 凸包算碰撞间隙。安全阈值：每个关节离硬件极限 ≥ 20°；离奇异位形够远（6×6 雅可比最小奇异值 ≥ 准备姿态的 0.35）；离桌面和自身各部件 ≥ 3 cm，拍沿离桌面 ≥ 6 cm；从准备姿态直线插值过去不碰撞；拍面还能往左 / 右 / 下各转 15° 来瞄准回球。
+`tools/return_workspace.py` 在 2.5 cm 网格上对拍子中心做逆解（从准备姿态出发，保持同一分支，拍面法线和准备姿态的法线相同），用 MuJoCo 凸包算碰撞间隙（脚本要 scipy）。安全阈值：每个关节离硬件极限 ≥ 20°；离奇异位形够远（6×6 雅可比最小奇异值 ≥ 准备姿态的 0.35）；离桌面和自身各部件 ≥ 3 cm，拍沿离桌面 ≥ 6 cm；从准备姿态直线插值过去不碰撞；拍面还能往左 / 右 / 下各转 15° 来瞄准回球。
 
 算出来是绕底座的一圈扇形环，只有约 15 cm 高（往下 J3 余量不够，往上 J4 接近 −90°，也接近奇异位形）：
 

@@ -9,7 +9,7 @@
     calibration, cast onto the table plane z = 0). Later, seeing them is enough to get the top camera's full pose
     (turn AND shift) relative to the robot by PnP -- tools/cam_align.py uses this.
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/cam_arm_reference.py
+    python tools/cam_arm_reference.py
     -> logs/calib/cam_refs/<time>.json (+ <time>_top_check.png, <time>_d435_check.png: the outlines on the
        calibration's reference images)
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Plot the key TensorBoard curves of an rsl_rl run into one PNG.
 
-    python tools/plot_training.py logs/rsl_rl/rebot_b601_bounce/<run> -o docs/report/fig_bounce_training.png
+    python tools/plot_training.py logs/rsl_rl/rebot_b601_bounce/<run> -o logs/figures/fig_bounce_training.png
     python tools/plot_training.py <run_dir> --tags Train/mean_reward "Episode_Reward/hit" ...
 
 Needs tensorboard + matplotlib (both are in the Isaac Lab conda env).

@@ -2,7 +2,7 @@
 """A return policy in MuJoCo (the real deploy code) under several disturbances, all in parallel, plus how close every
 stroke gets to the training joint window (spec.RETURN.JOINT_LIMITS), from the deploy CSV logs:
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/eval_return_conditions.py deploy/policies/return_lob_v3_safe_it2998.npz
+    python tools/eval_return_conditions.py deploy/policies/return_lob_v3_safe_it2998.npz
     ... --lateral     # instead: lobs arriving at fixed sideways positions (base-frame y), both sides of the arm
     ... --height      # instead: lobs arriving at fixed heights, and lobs of fixed flight times (high / flat)
 

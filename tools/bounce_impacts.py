@@ -30,7 +30,7 @@ from rebot_lab import spec  # noqa: E402
 from rebot_lab.urdf_fk import UrdfChain  # noqa: E402
 
 CHAIN = UrdfChain(spec.BOUNCE_URDF, tip_link=spec.PADDLE_LINK)
-G = np.array([0.0, 0.0, -9.59])  # effective gravity of a table-tennis ball (docs/vision_steps.md)
+G = np.array([0.0, 0.0, -9.59])  # effective gravity of a table-tennis ball (docs/en/01_hardware.md, section 6)
 
 
 def load(run: str):

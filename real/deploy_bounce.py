@@ -2,8 +2,8 @@
 """Run a bounce policy on the real arm, or in MuJoCo through EXACTLY the same code path (sim2sim before the robot).
 
     # MuJoCo (simulated D435i with latency / noise, joint zero errors, friction): watch it, or measure 10 balls
-    ~/miniforge3/envs/env_isaaclab3/bin/python real/deploy_bounce.py --backend mujoco --policy deploy/policies/X.npz --viewer
-    ~/miniforge3/envs/env_isaaclab3/bin/python real/deploy_bounce.py --backend mujoco --policy deploy/policies/X.npz --episodes 10
+    python real/deploy_bounce.py --backend mujoco --policy deploy/policies/X.npz --viewer
+    python real/deploy_bounce.py --backend mujoco --policy deploy/policies/X.npz --episodes 10
 
     # real arm (--cams calib, the default): tools/ball_stream.py running in another terminal (D435i
     # infrared stereo -> ball in the BASE frame from logs/calib/cams_to_base.json); no camera calibration here

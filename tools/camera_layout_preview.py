@@ -10,7 +10,7 @@ and prints whether the work box is fully inside each image, the ball size and th
 
 All positions are relative to the paddle centre at the home pose, in the robot base frame (x forward, z up):
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/camera_layout_preview.py
+    python tools/camera_layout_preview.py
     ... --d435-dist 0.70 --d435-height 0.25 --top-height 1.00 --top-hfov 80
 """
 from __future__ import annotations

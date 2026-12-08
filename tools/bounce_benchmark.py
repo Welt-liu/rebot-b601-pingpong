@@ -4,7 +4,7 @@ a fixed set of conditions (latency, restitution, friction, camera errors, launch
 run in parallel processes. Prints one table row per condition and policy: share of balls bounced for the whole
 time, mean time, hits per ball.
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/bounce_benchmark.py deploy/policies/bounce_v7_it2999.npz [more.npz]
+    python tools/bounce_benchmark.py deploy/policies/bounce_v7_it2999.npz [more.npz]
 """
 
 from __future__ import annotations

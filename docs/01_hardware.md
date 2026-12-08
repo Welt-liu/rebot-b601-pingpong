@@ -1,5 +1,7 @@
 # 01 硬件与装配
 
+[English](en/01_hardware.md) | **中文**
+
 ## 1. 机械臂：reBot Arm B601-RS
 
 | 项 | 值 |
@@ -39,7 +41,7 @@ ip -details -statistics link show can0   # 应有 state UP、ERROR-ACTIVE、bitr
 
 ## 2. 末端：3D 打印一体球拍
 
-文件、打印参数、装配步骤、质量参数见 [hardware/README.md](../hardware/README.md)。几个要点：
+文件、打印参数、装配步骤、质量参数见 [hardware/README_zh.md](../hardware/README_zh.md)。几个要点：
 
 - 球拍是一体件，装在夹爪两个 TCP 底座的上下翼板之间（4 × M2.5），和官方 XYZ 坐标轴工具用同一个接口；
 - 颠球初始姿态下拍面中心在底座系 (0.44, 0, 0.36) m，法向竖直朝上；

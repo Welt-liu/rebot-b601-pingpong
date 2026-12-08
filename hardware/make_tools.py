@@ -2,14 +2,13 @@
 """Ping-pong tools that mount on the TCP bases of the B601-RS gripper (the two official soft-gripper bases).
 
     python hardware/make_tools.py          # needs: pip install cadquery trimesh
-    python hardware/make_tools.py --fwd    # only the forward-facing paddle (table tennis), conda env "cad"
+    python hardware/make_tools.py --fwd    # only the forward-facing paddle (table tennis)
 
 The gripper stays on the arm. The two official soft-gripper bases ("TCP 底座", Soft_Gripper_Mount) stay on the
 slider extensions, the gripper is locked closed (gap 0), and a tool is clamped between their upper/lower wings
-with 4 x M2.5x12 + washer + nut, exactly like the user's already-installed V2 XYZ one-piece tool
-(~/桌面/Rebot ARM RS/12-末端XYZ坐标轴/V2_TPU底座四孔支架, build.py: fixing_end()). The mounting end below is a
-faithful copy of that verified interface: block 20 x 28.2 mm, holes Ø2.8 at X 9.5 / Y +-3.36 entering from
-Z = +-17.25, bearing pads, 5.3 AF captive-nut pockets, side service window.
+with 4 x M2.5x12 + washer + nut, the same interface as the XYZ axis tool (V2 one-piece version). The mounting
+end below is a faithful copy of that verified interface: block 20 x 28.2 mm, holes Ø2.8 at X 9.5 / Y +-3.36
+entering from Z = +-17.25, bearing pads, 5.3 AF captive-nut pockets, side service window.
 
 Parts (hardware/out/):
   paddle_tcp       the paddle, ONE printed piece: the XYZ V2 mounting end (X 6.1..40) grows into a solid root block
@@ -18,9 +17,9 @@ Parts (hardware/out/):
                    nothing, the mounting end hangs 6 mm above the bed and the nut window is a cantilever, so enable
                    supports (tree, also on the model) like the XYZ one-piece.
   ball_probe_tcp   rod + cup for a REAL 40 mm ball (glue it in): camera calibration / tracker validation tool.
-  fit_sample       just the mounting end (same as the XYZ project's 06 sample) to check the fit first.
+  fit_sample       just the mounting end, to check the fit first.
   soft_gripper_base_DM   replacement for a broken TCP base: the official Soft_Gripper_Mount, DM-repo version (the one
-                   physically on the user's RS arm, with the triangular side ribs; the RS-repo file is a different
+                   on the RS arms shipped so far, with the triangular side ribs; the RS-repo file is a different
                    shape). Oriented with the wings flat on the bed (layers parallel to the clamped wings = strongest
                    against the paddle's bending load; needs supports under the upper wing). Print 1 (or 2 for a
                    matching pair) in PETG/ABS/ASA, not TPU, >= 6 walls or 100% infill.

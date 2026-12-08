@@ -5,7 +5,7 @@ Shows how the policy improves during training (iteration 0 = random network) and
 ONNX is exactly the final checkpoint's actor. MuJoCo was never used for training, so good numbers here can
 only come from a policy that really learned to bounce.
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/eval_checkpoints_mujoco.py \
+    python tools/eval_checkpoints_mujoco.py \
         logs/rsl_rl/rebot_b601_bounce/2026-12-04_01-03-24_v4_tcp_il3 --iters 0 100 200 500 1499 \
         --onnx deploy/policies/bounce_v4_tcp_il3_it1499.onnx
 """

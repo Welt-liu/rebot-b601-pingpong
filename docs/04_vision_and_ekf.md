@@ -1,5 +1,7 @@
 # 04 视觉检测与 EKF
 
+[English](en/04_vision_and_ekf.md) | **中文**
+
 ## 1. 管线总览
 
 ```mermaid

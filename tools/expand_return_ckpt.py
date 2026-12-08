@@ -9,7 +9,7 @@
     for the actor
   * optimizer: Adam moments of the changed tensors are reset, the rest and the learning rate are kept
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/expand_return_ckpt.py <old model.pt> <out.pt>
+    python tools/expand_return_ckpt.py <old model.pt> <out.pt>     # needs torch (env_isaaclab3)
 """
 
 import sys

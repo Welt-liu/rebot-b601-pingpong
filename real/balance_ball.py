@@ -5,7 +5,7 @@ center and keep it there. Control law and filter: source/rebot_lab/balance.py. V
 
     # 1) MuJoCo test (no hardware): arm + paddle + ball, simulated camera (90 fps, 25 ms latency, noise), unknown
     #    camera yaw and a 5 deg joint zero error -- the same calibration and controller as on the real arm
-    ~/miniforge3/envs/env_isaaclab3/bin/python real/balance_ball.py --backend mujoco --episodes 10 [--viewer]
+    python real/balance_ball.py --backend mujoco --episodes 10 [--viewer]
 
     # 2) real arm: terminal A = camera (keep it running), terminal B = controller (system python: motor SDK)
     python tools/d435_ball_tracker.py --udp 127.0.0.1:9870

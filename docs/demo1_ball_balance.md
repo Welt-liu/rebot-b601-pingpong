@@ -1,5 +1,7 @@
 # Demo 1：板球平衡
 
+[English](en/demo1_ball_balance.md) | **中文**
+
 球放在拍面任意位置，机械臂倾斜拍面把它滚回中心并稳住；也可以从 10–30 cm 高处把球丢到拍上，控制器等它弹完再接住。球被拿走或掉下去，拍面回到水平等下一个球。只动 J4、J6 两个手腕关节。
 
 这个 demo 用经典控制，不需要训练，也不需要相机外参标定，是三个里最容易在真机上复现的，建议从它开始。
@@ -39,7 +41,7 @@ python real/read_joints.py    # 只读，不使能电机：手动掰机械臂，
 
 ### 3. 装球拍、摆相机
 
-球拍按 [hardware/README.md](../hardware/README.md) 打印安装。这个 demo 的跟踪器要找白色的圆形拍面，所以拍面不要贴黑片。
+球拍按 [hardware/README_zh.md](../hardware/README_zh.md) 打印安装。这个 demo 的跟踪器要找白色的圆形拍面，所以拍面不要贴黑片。
 
 相机位置没有硬性要求，只要能同时看清整个拍面和球就行，不用标外参。参考位置是机械臂右前方约 0.8 m、和拍面差不多高，见 [02 场景与相机](02_scene_and_cameras.md)。
 
@@ -88,7 +90,7 @@ pkill -f d435_ball_tracker.py      # 结束后关掉相机进程
 
 - 拍面离水平最多倾斜 `--max-tilt` 度，只动 J4、J6，第 7 轴（夹爪）永远不碰。
 - 丢球尽量对准拍面中心。球第一下就弹出拍面是接不住的。
-- 贴了黑片的话，跟踪器找不到拍面，要么揭下贴片，要么用腕部相机（`--ball-source wrist|both`，见 `python real/balance_ball.py --help`）。
+- 贴了黑片的话，跟踪器找不到拍面，要先揭下贴片。用腕部相机（`--ball-source wrist|both`，见 `python real/balance_ball.py --help`）也一样：启动时的倾斜标定还是要 D435i 先找到拍面。
 - 相机 IMU 可能有 1–3° 的偏差。积分项会让球自己找到真正的水平（最多补 5°），学到的修正存在 `logs/balance/level_correction.json`，下次启动直接用。
 
 ## 原理

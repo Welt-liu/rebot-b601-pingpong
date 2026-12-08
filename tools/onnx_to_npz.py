@@ -2,7 +2,7 @@
 """Convert an exported actor (policy.onnx: Gemm/ELU layers) into a .npz for rebot_lab.policy_io.NumpyMLPPolicy and
 check that both give the same actions. Needs onnx + onnxruntime (the Isaac Lab env has them):
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/onnx_to_npz.py deploy/policies/bounce_v5_it2999.onnx
+    python tools/onnx_to_npz.py deploy/policies/bounce_v5_it2999.onnx
 """
 
 from __future__ import annotations

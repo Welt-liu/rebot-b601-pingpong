@@ -1,5 +1,7 @@
 # 05 训练与 Sim2Real
 
+[English](en/05_training.md) | **中文**
+
 板球平衡用经典控制（[Demo 1](demo1_ball_balance.md)），颠球和对打用强化学习：在 Isaac Lab 3.0 里开 4096 个环境并行，用 rsl-rl 的 PPO 训练，导出后先在 MuJoCo 里用真机部署代码跑，再上真机。
 
 PPO 算法本身（策略梯度、GAE、重要性采样、clip）的推导见 [PPO 学习笔记](ppo_notes/)：先看 [01 原理主线](ppo_notes/01_PPO原理笔记_从策略梯度到PPO.pdf)，再看 [03 详细推导](ppo_notes/03_PPO数学概念整理与详细推导_批注版.pdf)。
@@ -15,7 +17,7 @@ flowchart LR
   MJ --> RS["真机：影子模式 → 运行"]
 ```
 
-改参数只改 `source/rebot_lab/spec.py`，改完运行 `python3 tools/make_urdf.py --task bounce`（或 `return`），然后再训练。仿真和真机都从这个文件读参数。
+改参数只改 `source/rebot_lab/spec.py`，改完运行 `python3 tools/make_urdf.py --task bounce`（对打是先 `--task return` 再 `--task return_v4`），然后再训练。仿真和真机都从这个文件读参数。
 
 ### 一次训练里发生了什么
 
@@ -31,11 +33,9 @@ bash il.sh scripts/train.py --task Rebot-B601-Bounce-v10 --max_iterations 2000
               ② critic 估价值，GAE 算优势    ③ PPO 更新    每 100 轮存 model_<轮数>.pt
 ```
 
-代码里的中文导读注释都以 `# 【注】` 开头：`grep -rn "【注】" il.sh scripts tools/export_actor.py source/rebot_lab`。
-
 ## 2. 机器人模型
 
-- URDF：`tools/make_urdf.py` 以官方 SDK 的 URDF（实测质量、SDK 关节正方向）为基础，生成训练用的 `assets/b601_rs/urdf/b601_rs_{reach,bounce,return}.urdf`。夹爪手指固定（质量保留），球拍作为一个连杆加进去（质量 / 质心 / 惯量来自打印切片，见 [hardware](../hardware/README.md)）。
+- URDF：`tools/make_urdf.py` 以官方 SDK 的 URDF（实测质量、SDK 关节正方向）为基础，生成训练用的 `assets/b601_rs/urdf/b601_rs_{reach,bounce,return}.urdf`。夹爪手指固定（质量保留），球拍作为一个连杆加进去（质量 / 质心 / 惯量来自打印切片，见 [hardware](../hardware/README_zh.md)）。
 - 仓库里提交的 `b601_rs_bounce.urdf` 球拍是 88.5 g，`bounce_v10_it7996` 就是用它训出来的。现在重新运行 `make_urdf.py --task bounce` 会按 `hardware/out/paddle_print_props.json` 的切片数据写成约 99 g（加上了螺丝螺母，更接近实物）。两种都能用：只跑仓库里的策略不用重新生成；自己重训时建议先重新生成，再用你实际打印的拍子称一下重量对照。
 - 执行器：`ImplicitActuator`，kp / kd 等于真机 MIT 增益，仿真里的 PD 和电机里的 PD 是同一个。
 

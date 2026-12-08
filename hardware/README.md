@@ -1,65 +1,68 @@
-# 3D 打印文件：球拍、标定探针、TCP 底座
+# 3D print files: paddle, calibration probe, TCP bases
 
-所有零件都装在 B601-RS 夹爪的两个官方柔性夹爪底座（TCP 底座，Soft_Gripper_Mount）之间，不用拆夹爪。接口和官方的末端 XYZ 坐标轴工具一样：用底座靠中缝的四个孔，4 × M2.5×12 螺丝 + 螺母 + 垫圈。
+**English** | [中文](README_zh.md)
 
-![球拍装配](out/paddle_preview.png)
+All parts mount between the two official soft gripper bases of the B601-RS gripper (TCP bases, Soft_Gripper_Mount), without taking the gripper off. The interface is the same as the official XYZ axis end tool: the four holes of the bases next to the center gap, with 4 × M2.5×12 screws + nuts + washers.
 
-## 文件
+![Paddle assembly](out/paddle_preview.png)
 
-| 文件（`out/`） | 用途 | 打印朝向 | 建议参数 | 必需 |
+## Files
+
+| File (`out/`) | Use | Print orientation | Suggested settings | Required |
 |---|---|---|---|---|
-| `paddle_tcp.stl` / `.step` | 一体球拍，183.9 × 150 × 35 mm，Ø150 带加强筋的拍面 + 实心根部 + 3 条斜筋 | 拍面朝下平放；安装端（悬空约 6 mm）和螺母窗口加树状支撑（允许落在模型上） | PLA，4 圈墙，顶 / 底 5 层，30 % 填充 | 是 |
-| `paddle_tcp_A1_PLA.3mf` | 现成切片：Bambu Lab A1 0.4 喷嘴 + Bambu PLA Basic，0.20 mm | — | 零件 95.5 g + 支撑 2.4 g，约 2 h 13 min | |
-| `fit_sample.stl` / `.step` | 只有安装端的小样（13.9 × 28.9 × 20 mm），先打这个试装 | 侧放 | 默认 | 推荐 |
-| `face_sheet_D149_T0.8.stl` | 拍面贴片 Ø149 × 0.8 mm（约 17 g） | 平放，无支撑 | 哑光黑 PLA，纹理 PEI 板，100 % 填充；纹理面朝上，另一面用薄双面胶整面贴（不要用泡棉胶） | 推荐 |
-| `ball_probe_tcp.stl` / `.step` | 标定探针：同一接口，杆端是球托，粘一个真乒乓球（球心在 `gripper_end` 下 (85.2, 0, 0) mm） | 侧放，需要支撑 | 默认 | 可选 |
-| `soft_gripper_base_DM.stl` / `.step` | 补打用的 TCP 底座（官方 Soft_Gripper_Mount 的 DM 版，侧面有三角斜筋） | 翼板平贴热床，上翼板下面加支撑（层纹和翼板平行，抗弯最强） | PETG / ABS / ASA，不要用 TPU；≥ 6 圈墙或 100 % 填充 | 底座坏了时 |
-| `paddle_fwd.stl` / `.step` | 备选：拍面转 90°（朝前）的球拍，给平飞球对打用 | — | — | 暂不需要 |
-| `paddle_print_props.json` | 打印后球拍的质量 / 质心 / 惯量（按切片 G-code 积分） | | | |
-| `tool_props.json` | 各零件的实心质量、坐标系变换 | | | |
+| `paddle_tcp.stl` / `.step` | One-piece paddle, 183.9 × 150 × 35 mm, Ø150 ribbed face + solid root + 3 diagonal ribs | Face down, flat; tree supports under the mounting end (overhang about 6 mm) and the nut windows (allowed to rest on the model) | white PLA (the balancing demo looks for a white face), 4 walls, 5 top / bottom layers, 30 % infill | Yes |
+| `paddle_tcp_A1_PLA.3mf` | Ready-made slice: Bambu Lab A1, 0.4 nozzle + Bambu PLA Basic, 0.20 mm | - | Part 95.5 g + supports 2.4 g, about 2 h 13 min | |
+| `fit_sample.stl` / `.step` | Just the mounting end (13.9 × 28.9 × 20 mm), print this first for a test fit | On its side | Default | Recommended |
+| `face_sheet_D149_T0.8.stl` | Face sheet Ø149 × 0.8 mm (about 17 g) | Flat, no supports | Matte black PLA, textured PEI plate, 100 % infill; textured side up, stick the other side down over its whole area with thin double-sided tape (not foam tape) | Recommended |
+| `ball_probe_tcp.stl` / `.step` | Calibration probe: same interface, ball cup at the end of the rod, glue a real ping-pong ball in (ball center at (85.2, 0, 0) mm in the `gripper_end` frame) | On its side, needs supports | Default | Optional |
+| `soft_gripper_base_DM.stl` / `.step` | Replacement TCP base (DM version of the official Soft_Gripper_Mount, with triangular ribs on the sides) | Wings flat on the bed, supports under the upper wing (layer lines parallel to the wings, strongest in bending) | PETG / ABS / ASA, not TPU; ≥ 6 walls or 100 % infill | When a base breaks |
+| `paddle_fwd.stl` / `.step` | Alternative: paddle with the face turned 90° (facing forward), for a rally with flat shots | - | - | Not needed for now |
+| `paddle_print_props.json` | Mass / center of mass / inertia of the printed paddle (integrated from the sliced G-code) | | | |
+| `tool_props.json` | Solid mass and frame transforms of each part | | | |
 
-`vendor/Soft_Gripper_Mount.step` 是 Seeed 官方 reBot Arm 仓库里的柔性夹爪底座模型（第三方文件，遵循原仓库许可证），`make_tools.py` 用它做干涉检查和生成补打件。
+`vendor/Soft_Gripper_Mount.step` is the soft gripper base model from Seeed's official reBot Arm repo (a third-party file under the original repo's license). `make_tools.py` uses it for interference checks and to generate the replacement part.
 
-`calibration/charuco_A4.pdf` 是顶部相机的内参标定板（7×5，DICT_4X4_50，A4）。打印时选实际大小 / 100 %，打出来下方的标尺应该正好 100 mm。
+`calibration/charuco_A4.pdf` is the intrinsics board for the top camera (7×5, DICT_4X4_50, A4). Print it at actual size / 100 %; the scale bar at the bottom should then measure exactly 100 mm.
 
-## 五金
+## Fasteners
 
-4 × M2.5×12 内六角圆柱头螺丝、4 × M2.5 六角螺母、4 × M2.5 平垫圈，和 XYZ 工具用的是同一套。
+4 × M2.5×12 socket head cap screws, 4 × M2.5 hex nuts, 4 × M2.5 flat washers. The same set the XYZ tool uses.
 
-## 安装步骤
+## Mounting steps
 
-1. 两个 TCP 底座都要装上。底座坏了就用 `soft_gripper_base_DM.stl` 补打（PETG），最好两个都换成新打的，保证左右一致。
-2. 机械臂停在有支撑的姿态，确认夹爪是闭合的（两个底座贴在一起，缝隙为 0）。如果装着 XYZ 工具，先拆掉它的 4 颗螺丝。
-3. 4 颗 M2.5 螺母从球拍安装端侧面的窗口放进螺母槽。
-4. 球拍从工具前方沿 −X 推进两个底座的上下翼板之间。上面两颗螺丝从上往下拧，下面两颗从下往上拧，各配一片垫圈，交替轻拧。去掉支撑后检查四个承压凸台（和翼板的名义间隙只有 0.1 mm），有毛刺就轻轻打磨，不要靠拧螺丝把翼板压平。
-5. **装好以后第 7 轴（夹爪电机）不能再动。** 安装块把两个底座连成了一体，齿轮齿条又让两个滑块反向运动，所以夹爪在机械上已经锁死。**不要再给第 7 轴发开合、回零、标零指令**，否则电机会顶着安装块，力全压在底座翼板上。本仓库的真机程序用 `real/config/rebotarm_rs_arm_only.yaml`（去掉了夹爪组），根本不连第 7 轴。
-6. （可选）贴上黑色贴片。贴完拍面会高 0.8 mm，外参标定时要加 `--face-layer-mm 0.8`。
-7. 检查方向：`python real/goto_pose.py --backend real --target bounce`，拍面应该水平朝上，在底座前方约 0.44 m、高约 0.36 m 的位置。
-8. 称重（球拍 + 4 套紧固件 + 贴片），把实测质量写进训练用 URDF。质量分布还是用切片结果，只按秤的读数缩放：
+1. Both TCP bases have to be mounted. If a base is broken, print a replacement from `soft_gripper_base_DM.stl` (PETG). Better to replace both with new prints so left and right match.
+2. Park the arm in a supported pose and check that the gripper is closed (the two bases touch, zero gap). If the XYZ tool is mounted, remove its 4 screws first.
+3. Put the 4 M2.5 nuts into the nut slots through the windows on the side of the paddle's mounting end.
+4. Push the paddle in from the front of the tool along −X, between the upper and lower wings of the two bases. The two upper screws go in from above, the two lower ones from below, each with a washer; tighten them lightly, alternating. After removing the supports, check the four bearing bosses (the nominal clearance to the wings is only 0.1 mm). If there are burrs, sand them lightly. Don't rely on the screws to press the wings flat.
+5. **Once the paddle is mounted, joint 7 (the gripper motor) must not move again.** The mounting block joins the two bases into one piece, and the rack and pinion move the two sliders in opposite directions, so the gripper is mechanically locked. **Do not send open, close, home or set-zero commands to joint 7 any more**, or the motor pushes against the mounting block and all the force goes into the base wings. The real-robot programs in this repo use `real/config/rebotarm_rs_arm_only.yaml` (the gripper group removed) and don't connect to joint 7 at all.
+6. (Optional) Stick on the black face sheet. The face is then 0.8 mm higher, so add `--face-layer-mm 0.8` for the extrinsic calibration.
+7. Check the orientation: `python real/goto_pose.py --backend real --target bounce`. The face should be level and facing up, about 0.44 m in front of the base and about 0.36 m high.
+8. Weigh it (paddle + 4 sets of fasteners + face sheet) and put the measured mass into the training URDF. The mass distribution still comes from the slicer, only scaled to the scale reading:
    ```bash
    python3 tools/make_urdf.py --task bounce --paddle-mass 0.116
    ```
+   For the rally, also run `--task return` with the same mass, then `--task return_v4`.
 
-## 坐标系和质量
+## Frames and mass
 
-- 球拍坐标系：原点在拍面中心，轴向和 URDF 的 `gripper_end` 相同（+x 沿工具轴向前，+z 为拍面法向）；原点在 `gripper_end` 下 (50.2, 0, 20.5) mm。
-- 质量（`paddle_print_props.json`，按上表参数）：打印件 95.5 g + 紧固件 4.0 g = 99.4 g；质心在球拍系 (−25.7, 0, −8.4) mm；加黑色贴片后约 116 g。训练时球拍质量有 ±15 % 的随机化。
-- 用 A1 默认参数（2 圈墙、15 % 填充）打出来是 74 g，更轻但也更弱，不推荐，颠球和对打的冲击都压在根部。
-- 换了打印参数要重算：`python3 hardware/print_props.py --walls 4 --infill 30`（需要 Bambu Studio 命令行）。
+- Paddle frame: origin at the center of the face, axes the same as the URDF's `gripper_end` (+x forward along the tool axis, +z the face normal). The origin is at (50.2, 0, 20.5) mm in the `gripper_end` frame.
+- Mass (`paddle_print_props.json`, with the settings in the table above): printed part 95.46 g + fasteners 3.98 g = 99.4 g. Center of mass at (−25.7, 0, −8.4) mm in the paddle frame. About 116 g with the black face sheet. Training randomizes the paddle mass by ±15 %.
+- With the A1 default settings (2 walls, 15 % infill) it comes out at 74 g, lighter but also weaker. Not recommended: the impacts of bouncing and the rally all load the root.
+- After changing the print settings, recompute: `python3 hardware/print_props.py --walls 4 --infill 30` (needs the Bambu Studio command line).
 
-## 重新生成
+## Regenerating
 
 ```bash
 pip install cadquery trimesh
-python hardware/make_tools.py          # 球拍、探针、小样、补打底座 → out/，同时生成 assets/b601_rs/meshes/tools/
-python hardware/make_tools.py --fwd    # 只生成朝前的备选球拍
-python hardware/make_face_sheet.py     # 黑色贴片
+python hardware/make_tools.py          # paddle, probe, fit sample, replacement base → out/, also generates assets/b601_rs/meshes/tools/
+python hardware/make_tools.py --fwd    # only the forward-facing alternative paddle
+python hardware/make_face_sheet.py     # black face sheet
 ```
 
-生成时会自动检查是否单实体、STL 是否水密，以及和两个底座、4 套紧固件有没有干涉（结果 0 mm³）。
+Generation checks automatically that each part is a single solid, that the STL is watertight, and that there is no interference with the two bases and the 4 sets of fasteners (result 0 mm³).
 
-## 已知情况
+## Known issues
 
-- 对打早期有一次真机测试，机械臂一下拧到关节窗口的角上，J4 落后指令约 99°，把 TCP 底座打印件弄断了。现在策略和部署里都有限速、动作区墙和看门狗（见 [Demo 3](../docs/demo3_table_tennis.md)），底座建议用 PETG 打。
-- 打印出来的拍面有纹理，静止的乒乓球会卡在 0.02–0.1 mm 深的纹理里，拍面要倾斜 2.5–6° 才滚得出来。贴一层光滑的黑色贴片或胶带，平衡和颠球的表现都会更一致。
-- 贴片或胶皮会改变恢复系数（黑色拍面实测 0.73–0.89），贴了就要重新测（[Demo 2](../docs/demo2_ball_bounce.md#恢复系数)）。
+- In an early real-robot rally test, the arm snapped to a corner of the joint window, J4 lagged its command by about 99°, and the printed TCP base broke. The policy and the deployment now have a rate limit, a motion zone wall and a watchdog (see [Demo 3](../docs/en/demo3_table_tennis.md)), and the bases should be printed in PETG.
+- The printed face has a texture. A ball at rest gets stuck in the 0.02–0.1 mm deep texture, and the face has to tilt 2.5–6° before it rolls out. With a smooth black face sheet or a layer of tape, balancing and bouncing both behave more consistently.
+- A face sheet or rubber changes the restitution (0.73–0.89 measured on the black face), so measure it again after adding one ([Demo 2](../docs/en/demo2_ball_bounce.md#restitution)).

@@ -5,7 +5,7 @@ Every cell runs tools/sim2sim_catch.py (with joint friction and tracker noise) a
 which the ball stays on the paddle for the whole 10 s. Cells run in parallel processes.
 
     python tools/latency_grid_catch.py --onnx deploy/policies/catch_v2_it1499.onnx deploy/policies/catch_v3_it1499.onnx \
-        --plot docs/report/fig_catch_latency_grid.png
+        --plot logs/figures/fig_catch_latency_grid.png
 """
 
 from __future__ import annotations

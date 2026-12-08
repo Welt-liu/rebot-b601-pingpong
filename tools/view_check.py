@@ -4,7 +4,7 @@
 No camera-to-robot calibration needed: the paddle is found in the image (the tracker's PaddleDetector gives its 3D
 centre), "up" comes from the camera's own accelerometer, so the column of points 0-50 cm above the paddle centre can
 be projected into the image. For each height: image position, ball radius in pixels, and the brightness of the
-background there (the cyan ball is DARK in infrared, ~40-60: it needs a background of ~120+ behind it).
+background there (the ball has to be brighter than the background in infrared, so a dark background is best).
 
 Put the arm at the bounce start pose first (real/goto_pose.py --backend real) so the paddle is where it bounces.
 Camera only; stop the infrared tracker first.

@@ -1,6 +1,6 @@
 # Arm-only copy of external/reBotArm_control_py/config/rebotarm_rs.yaml (generated): the gripper group and
 # motor 7 are removed, so the SDK never connects, enables or commands the gripper motor (the paddle bridge
-# locks the gripper; see docs/bounce_plan.md). Gains, ids and CAN settings are the SDK's.
+# locks the gripper; see docs/en/01_hardware.md). Gains, ids and CAN settings are the SDK's.
 urdf_path: external/reBotArm_control_py/urdf/RS/urdf/ReBot_Arm_RS.urdf
 end_effector_frame: gripper_end
 arm_control_mode: mit

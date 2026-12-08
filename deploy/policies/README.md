@@ -1,10 +1,12 @@
-# 已训练好的策略
+# Trained policies
 
-每个策略有三个文件：`.onnx`（通用推理）、`.npz`（真机和 MuJoCo 部署用，纯 numpy 前向，不需要 onnxruntime）、`.pt`（rsl-rl checkpoint，用来接着训练）。导出命令：`python tools/export_actor.py <model_N.pt> deploy/policies/<名字>`。
+**English** | [中文](README_zh.md)
 
-| 文件 | 任务 | 说明 |
+Each policy has three files: `.onnx` (generic inference), `.npz` (for deployment on the real robot and in MuJoCo, a pure numpy forward pass, no onnxruntime needed) and `.pt` (the rsl-rl checkpoint, for further training). Export command: `python tools/export_actor.py <model_N.pt> deploy/policies/<name>`.
+
+| File | Task | Notes |
 |---|---|---|
-| `bounce_v10_it7996.{onnx,npz,pt}` | 颠球 | 观测 24 维、动作 6 维 |
-| `return_lob_v4_explore_it4500.{onnx,npz,pt}` | 对打（优化中） | 安全区 + 墙 + 只打区内球；观测 25 维 |
+| `bounce_v10_it7996.{onnx,npz,pt}` | Bouncing | 24-D observation, 6-D action |
+| `return_lob_v4_explore_it4500.{onnx,npz,pt}` | Rally (work in progress) | safety zones + wall + only plays balls in the hit zone; 25-D observation |
 
-`deploy_return.py` 按文件名里的 `v4` 选安全区和关节窗口参数，对打策略改名时要保留 `v4`。
+`deploy_return.py` picks the safety zone and joint window settings from the `v4` in the file name, so keep `v4` when you rename a rally policy.

@@ -2,7 +2,7 @@
 """Training curves of the lob-rally task (Rebot-B601-Return-v0): every run under logs/rsl_rl/rebot_b601_return
 named *lob_*, as interpretable per-ball numbers (Isaac Lab logs episode sums / episode length in s).
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/plot_return_training.py   # -> docs/report/fig_return_training.png
+    python tools/plot_return_training.py   # -> logs/figures/fig_return_training.png
 """
 
 import sys
@@ -98,7 +98,8 @@ def main() -> None:
     fig.suptitle(f"回球（高吊球）训练  ·  {last[0].split('：')[0]} 进行到第 {max(last[1]['Train/mean_reward'][0])} 轮  ·  "
                  "粗线 = 平滑，细线 = 每轮原始值", x=0.01, ha="left", color=TXT, fontsize=14)
     fig.tight_layout(rect=(0, 0, 0.985, 0.93))
-    out = ROOT / "docs" / "report" / "fig_return_training.png"
+    out = ROOT / "logs" / "figures" / "fig_return_training.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=120, facecolor=SURF)
     print(out)
 

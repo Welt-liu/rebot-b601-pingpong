@@ -9,8 +9,8 @@ arrival, speed, steepness, through the hit zone?) are joined with what the arm d
 scored like training: where it crosses the player's plane x = 1.2 m against the player's position (the incoming ball's
 hand point, at 0.55 m height), score = exp(-d^2 / (2 * 0.30^2)); > 0.5 = back to the player.
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/analyze_rally.py                # the newest real run
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/analyze_rally.py logs/return/return_real_run_<...>.csv [...]
+    python tools/analyze_rally.py                # the newest real run
+    python tools/analyze_rally.py logs/return/return_real_run_<...>.csv [...]
 """
 
 from __future__ import annotations

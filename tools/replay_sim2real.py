@@ -9,7 +9,7 @@ joint is later), the peak speed ratio, and how far each lags its sent target; th
 and the joint friction (and the PD stiffness) shows which simulation matches the real arm best -- to compare with what
 training randomizes (spec.RETURN: delay 10-45 ms, friction x0-1.3, gains x0.8-1.2, armature x0.5-2).
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/replay_sim2real.py logs/return/return_real_run_<...>_servo.npz [...]
+    python tools/replay_sim2real.py logs/return/return_real_run_<...>_servo.npz [...]
 """
 
 from __future__ import annotations

@@ -11,7 +11,7 @@ hit zone), D435i infrared at 848x480 / 90 fps (fx 426 px, baseline 50 mm, both i
               today's camera at 0.67 m) and how much of it lands on the robot's y (sideways) and z (height) -- an error
               along x (the flight direction) only shifts the timing a little
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/camera_placement.py
+    python tools/camera_placement.py
 """
 
 from __future__ import annotations

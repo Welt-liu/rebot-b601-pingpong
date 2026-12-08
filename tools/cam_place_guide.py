@@ -10,9 +10,9 @@ reference image: the live left-infrared view with
   * the view turned so that up is up, and a warning when a lamp / window saturates the image
 
 Turning and tilting come from the accelerometer, the left-right aim and the position from matching the arm outline.
-The exact pose afterwards: real/calibrate_cams.py (docs/hardware_recovery.md, C).
+The exact pose afterwards: real/calibrate_cams.py (docs/en/03_calibration.md, section 2).
 
-    ~/miniforge3/envs/env_isaaclab3/bin/python tools/cam_place_guide.py --make   # the outlines (needs MuJoCo)
+    python tools/cam_place_guide.py --make   # the outlines (needs MuJoCo)
     python tools/cam_place_guide.py               # live guide (needs the D435i)
     ... --test logs/camera/latest_L.png --up 0 -1 0 --out guide.png               # offline check of one image
 
@@ -59,9 +59,11 @@ def make(pos, look, pos_l=POS_FLAT, look_l=LOOK_FLAT, flight=FLIGHT_FLAT) -> Non
 
     cal = json.loads((ROOT / "logs" / "calib" / "cams_to_base.json").read_text())
     K = np.array(cal["d435"]["ir1"]["K"], float)
-    lev = ROOT / "logs" / "bounce" / "camera_to_base.json"
-    d = np.radians(np.array(json.loads(lev.read_text())["level_offset_deg"], float))
     from rebot_lab import spec
+
+    lev = ROOT / "logs" / "bounce" / "camera_to_base.json"  # written by the paddle leveling; before it: no offset
+    d = (np.radians(np.array(json.loads(lev.read_text())["level_offset_deg"], float)) if lev.exists()
+         else np.zeros(spec.NUM_JOINTS))
 
     # model angles = encoder angles + leveling offset; the bounce pose is what goto_pose --target bounce holds
     parts = arm_points(np.asarray(spec.BOUNCE.DEFAULT_JOINT_POS, float) + d)

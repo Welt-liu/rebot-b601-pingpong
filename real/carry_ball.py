@@ -2,7 +2,7 @@
 """Carry the ball on the paddle along spatial paths while keeping it at the center ("waiter task").
 
     # MuJoCo (arm + paddle + ball + simulated camera with unknown yaw, IMU error, joint zero error, latency)
-    ~/miniforge3/envs/env_isaaclab3/bin/python real/carry_ball.py --backend mujoco --yes [--viewer]
+    python real/carry_ball.py --backend mujoco --yes [--viewer]
     # real arm: terminal A = camera, terminal B = this (system python)
     python tools/d435_ball_tracker.py --udp 127.0.0.1:9870 --polarity dark
     python real/carry_ball.py --backend real --paths line side --size 0.05
