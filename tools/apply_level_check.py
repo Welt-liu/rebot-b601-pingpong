@@ -34,7 +34,10 @@ def tilt(n):
 
 def main() -> None:
     args = [x for x in sys.argv[1:] if not x.startswith("--")]
-    f = Path(args[0]) if args else sorted((ROOT / "logs" / "calib").glob("level_check_*.json"))[-1]
+    found = sorted((ROOT / "logs" / "calib").glob("level_check_*.json"))
+    if not args and not found:
+        sys.exit("no logs/calib/level_check_*.json yet: run real/goto_pose.py --backend real --target bounce --level-check first")
+    f = Path(args[0]) if args else found[-1]
     r = json.loads(f.read_text())
     # first leveling on a new setup: no file yet, the deploys use a zero offset then
     cal = json.loads(CAL_FILE.read_text()) if CAL_FILE.exists() else {"level_offset_deg": [0.0] * 6}
