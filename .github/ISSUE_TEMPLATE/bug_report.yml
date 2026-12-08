@@ -1,4 +1,4 @@
-name: 🐛 Bug report / 问题反馈
+name: Bug report / 问题反馈
 description: Something does not work as documented / 和文档描述不一致
 labels: [bug]
 body:

@@ -5,7 +5,7 @@
 ### Demos
 - ① **Ball balancing** (real robot): PID + Kalman filter on the two wrist joints; no camera extrinsics needed.
 - ② **Ball bouncing** (real robot): PPO policy `bounce_v10_it7996` (hidden paddle tilt, Kalman-filtered ball observation); 60 s continuous on the real robot; 11-condition MuJoCo benchmark.
-- ③ **Table-tennis rally (lob return)**, 🚧 work in progress: policy `return_lob_v4_explore_it4500` with safety zones, an action-zone wall and a watchdog. MuJoCo: v3 97 % hit / 87 % returned on balls near the ready pose; v4_explore 77 % hit / 43 % returned on a much wider spread of lobs. First real balls tested.
+- ③ **Table-tennis rally (lob return)**, work in progress: policy `return_lob_v4_explore_it4500` with safety zones, an action-zone wall and a watchdog. MuJoCo: v3 97 % hit / 87 % returned on balls near the ready pose; v4_explore 77 % hit / 43 % returned on a much wider spread of lobs. First real balls tested.
 
 ### Included
 - Isaac Lab 3.0 environments and PPO configs (`source/rebot_lab/tasks/`), one parameter source (`source/rebot_lab/spec.py`).
