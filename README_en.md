@@ -46,15 +46,15 @@
 
 ## Introduction
 
-This repository makes a **Seeed reBot Arm B601-RS** (a 6-DoF desktop arm) play with a ping-pong ball. The setup has a **3D-printed paddle** in place of the gripper fingers and one **Intel RealSense D435i** placed beside the table. Code, trained policies, print files, calibration tools and lessons learned are all open.
+This repository makes a **Seeed reBot Arm B601-RS** (a 6-DoF desktop arm) play with a ping-pong ball. The setup has a **3D-printed paddle** in place of the gripper fingers and one **Intel RealSense D435i** placed beside the table. Code, trained policies, print files and calibration tools are all open.
 
 **You can run all three demos in MuJoCo on a normal Linux PC, with no GPU and no robot**, in about ten minutes. See [Run It Locally](#run-it-locally).
 
 - **Three demos, from easy to hard**: keep a ball centered on the paddle, bounce it continuously, and return a lob to a person (work in progress).
 - **One set of parameters for sim and real**: `source/rebot_lab/spec.py` is the only place that defines joints, limits, gains, poses, rates and the observation layout.
-- **The arm calibrates the camera**: a ball taped to the paddle is carried to ~20 poses. Forward kinematics gives the ground truth and PnP returns the extrinsics (leave-one-out median error **0.48 mm**). No markers are placed in the workspace.
+- **The arm calibrates the camera**: a ball taped to the paddle is carried to ~20 poses. Forward kinematics gives the ground truth and PnP returns the extrinsics. No markers are placed in the workspace.
 - **Training includes the real robot's flaws**: delays, friction, zero-offset errors, a hidden paddle tilt and camera noise. The policy sees the ball through **the same Kalman filter used on the robot**.
-- **Sim2sim before sim2real**: every policy first runs in MuJoCo **through the real deployment code**.
+- **One deployment code for sim and real**: `--backend mujoco` and `--backend real` only swap the driver, so a policy runs in MuJoCo before it goes to the robot.
 
 ## The Three Demos
 
@@ -75,25 +75,19 @@ This repository makes a **Seeed reBot Arm B601-RS** (a 6-DoF desktop arm) play w
 The ball is put anywhere on the paddle. It rolls back to the center and stays there. Only the two wrist joints move.
 - **How**: PID on the ball position sets the paddle tilt (`ë = 0.6·g·δ` for a rolling thin-shell ball). A Kalman filter takes the commanded tilt as an input, so it predicts away the ~40 ms delay. The ball position is the camera ray intersected with the paddle plane (~0.15 mm static jitter).
 - **No extrinsics**: at start-up J4 and J6 each move 3° and back, and the camera measures the joint → tilt map directly.
-- **Results**: real ball jitter 0.13 mm. In MuJoCo, with all disturbances combined, 6/6 balls stay on the paddle.
 - **Code**: `real/balance_ball.py` → `source/rebot_lab/balance.py` · **Doc**: [demo1_ball_balance.md](docs/demo1_ball_balance.md) (Chinese)
 
 ### ② Ball bouncing: a reinforcement-learning policy on the real robot
 
 The arm keeps the ball bouncing ~20 cm above the paddle. A drop from the hand (10–45 cm) or a ball resting on the paddle both work.
-- **How**: a PPO policy (`bounce_v10`, MLP 256-128-64) outputs joint-position targets at 50 Hz. Its ball input comes from **BallEKF**, which has flight, paddle-impact and on-paddle modes and uses the encoders' paddle-pose history.
-- **Results**: on the real robot, 60 s continuous (the run cap), ~2.8 hits/s, with the impact point a median 1.7 cm from the center. The MuJoCo benchmark has 11 disturbance conditions × 24 balls.
+- **How**: a PPO policy (MLP 256-128-64) outputs joint-position targets at 50 Hz. Its ball input comes from **BallEKF**, which has flight, paddle-impact and on-paddle modes and uses the encoders' paddle-pose history.
 - **Code**: `real/deploy_bounce.py` → `source/rebot_lab/perception/ekf.py`, `source/rebot_lab/policy_io.py` · **Doc**: [demo2_ball_bounce.md](docs/demo2_ball_bounce.md) (Chinese)
 
 ### ③ Table-tennis rally (lob return): work in progress
 
 A person 1.0–1.4 m in front of the arm throws or hits a lob. The paddle, tilted back ~30°, lifts the ball back to the person's hand.
 - **How**: a PPO policy plus three safety layers. Only balls whose predicted path crosses a **hit zone** are played. Joint targets that would leave a **motion zone** are not executed (the "wall"). A **watchdog** stops the arm if a joint lags far behind its command.
-- **Results (MuJoCo)**:
-  - Policy v3, on incoming balls near the ready pose: 30/30 hit and returned.
-  - Current policy v4_explore, on a much wider spread of lobs with spin: of the balls through the hit zone, 77 % hit and 43 % returned.
-  - On the real robot, the first real balls gave 8 swings on 10 balls.
-- **Being worked on**: stereo pairing near the impact, and training on the measured incoming-ball spread (v5).
+- **Status**: the arm side runs on the real robot; stereo pairing near the impact and the incoming-ball spread are still being improved.
 - **Code**: `real/deploy_return.py` → `source/rebot_lab/perception/return_kf.py` · **Doc**: [demo3_table_tennis.md](docs/demo3_table_tennis.md) (Chinese)
 
 ## How the Project Fits Together
@@ -118,7 +112,7 @@ flowchart TB
 
 - **Training** (Isaac Lab) and **running** (MuJoCo or the real arm) are separate. They share only `spec.py`, the policy file and a numpy copy of the observation code (`policy_io.py`). The policy therefore sees exactly the same inputs in both.
 - **`--backend mujoco` and `--backend real` run the same deployment script.** If a policy works in MuJoCo through `real/deploy_*.py`, the remaining risk on the real robot is the physics and the camera, not the code.
-- **The sim2real ladder** used for every policy: train in Isaac Lab → MuJoCo benchmark through the deployment code → real robot in **shadow mode** (the policy computes, the arm stays still) → real run.
+- **The sim2real ladder** used for every policy: train in Isaac Lab → MuJoCo through the deployment code → real robot in **shadow mode** (the policy computes, the arm stays still) → real run.
 
 ### The three demos share one stack
 
@@ -156,7 +150,7 @@ The camera process only turns each frame into **one 3D point in the robot base f
 
 | If you want to… | Read |
 |---|---|
-| See every parameter (joints, gains, poses, task versions) | `source/rebot_lab/spec.py` |
+| See every parameter (joints, gains, poses) | `source/rebot_lab/spec.py` |
 | Understand the bouncing task (observations, rewards, randomization) | `source/rebot_lab/tasks/bounce/bounce_env_cfg.py`, `source/rebot_lab/mdp/` |
 | See how the real robot reproduces Isaac Lab's observation / action | `source/rebot_lab/policy_io.py` |
 | Follow one deployment end to end | `real/deploy_bounce.py` (start at `main()`) |
@@ -170,10 +164,8 @@ The camera process only turns each frame into **one 3D point in the robot base f
 | Level | What you get | What you need |
 |---|---|---|
 | **1 · MuJoCo** | All three demos in simulation, through the real deployment code | Linux PC, Python 3.10–3.11. No GPU, no robot |
-| **2 · Training** | Train and watch policies in Isaac Lab | NVIDIA RTX GPU, Isaac Sim 6.2 + Isaac Lab 3.0 |
+| **2 · Training** | Train and export policies in Isaac Lab | NVIDIA RTX GPU, Isaac Sim 6.2 + Isaac Lab 3.0 |
 | **3 · Real robot** | The real thing | reBot Arm B601-RS, D435i, printed paddle, USB-CAN |
-
-> Level 1 was checked from scratch (fresh clone, empty virtual environment) on Ubuntu 22.04. Other operating systems are untested.
 
 ### Level 1 · Run the three demos in MuJoCo (no GPU, no robot)
 
@@ -200,14 +192,7 @@ pip install numpy pyyaml mujoco opencv-python
 python real/balance_ball.py --backend mujoco --yes --episodes 3
 ```
 
-The ball is placed at a random spot on the paddle with sensor latency, noise and joint errors switched on. Expected output (numbers vary a little):
-
-```text
-ball on the paddle at (+2.9, +1.0) cm -> balancing
-   -> ok: start 28 mm, settled (<1 cm) after 0.70 s, mean offset over the last 1 s 1.0 mm
-...
-3 episodes: 3 kept on the paddle, settle time (to < 1 cm) median ..., final offset median ... mm
-```
+The ball is placed at a random spot on the paddle with sensor latency, noise and joint errors switched on. Each episode prints whether the ball settled at the center.
 
 **Step 4 · Demo ② bouncing**
 
@@ -215,14 +200,7 @@ ball on the paddle at (+2.9, +1.0) cm -> balancing
 python real/deploy_bounce.py --backend mujoco --policy deploy/policies/bounce_v10_it7996.npz --yes
 ```
 
-Five balls are dropped from 15–40 cm, and each one is bounced for 30 s (about a minute in total). Expected output:
-
-```text
-ball 5: dropped from 29 cm
-  30.0 s, 89 hits, apex 19.9 +- 0.4 cm -> time
-
-5 balls: 100% lasted 30 s, mean 30.0 s, 89.0 hits per ball
-```
+Five balls are dropped from 15–40 cm, and each one is bounced for 30 s (about a minute in total). Each ball prints how long it lasted and how many hits it got.
 
 **Step 5 · Demo ③ rally**
 
@@ -233,19 +211,10 @@ mkdir -p logs/calib && cp config/calib_example/cams_to_base.json logs/calib/
 python real/deploy_return.py --backend mujoco --policy deploy/policies/return_lob_v4_explore_it4500.npz --yes
 ```
 
-Ten lobs come from random spots in front of the arm, and each result is printed. Expected summary for the current WIP policy:
+Ten lobs come from random spots in front of the arm, and each result is printed. `skipped (path outside the hit zone)` is intended: the safety rule only plays balls that cross the hit zone.
 
-```text
-10 balls: hit 60%, returned to the player (score > 0.5) 30%, ...
-v4 played (path through the hit zone): 8 balls: hit 75%, returned 38%, ...
-v4 motion-zone aborts: 0, targets stopped by the wall: ..., safety stops: 0
-```
-
-`skipped (path outside the hit zone)` is intended: the safety rule only plays balls that cross the hit zone. To compare with the earlier policy on its narrower spread of lobs (expect ~100 % hit and returned), use `--policy deploy/policies/return_lob_v3_safe_it2998.npz`.
-
-**Watch it**: add `--viewer` to any of the three commands to open the MuJoCo window (runs in real time). For the rally, `--video logs/return.mp4` records an MP4 instead.
+**See it**: add `--viewer` to any of the three commands to open the MuJoCo window (runs in real time). For the rally, `--video logs/return.mp4` records an MP4 instead.
 **Logs**: every run writes a CSV to `logs/balance/`, `logs/bounce/` or `logs/return/`.
-**More**: `python tools/bounce_benchmark.py deploy/policies/bounce_v10_it7996.npz --repeats 3` runs the full bouncing robustness benchmark (11 conditions; takes a while).
 
 ### Level 2 · Train in Isaac Lab (NVIDIA GPU)
 
@@ -261,18 +230,15 @@ cd ~/IsaacLab3 && ./isaaclab.sh -i 'rl[rsl-rl],visualizer[kit]' && cd -
 `il.sh` runs a script with Isaac Lab's Python (default `~/miniforge3/envs/env_isaaclab3` and `~/IsaacLab3`; set `ISAACLAB_ENV` / `ISAACLAB_DIR` if yours differ). The first Isaac window compiles RTX shaders, so expect a few minutes.
 
 ```bash
-# train (registered tasks: Rebot-B601-Reach-v0, Rebot-B601-Bounce-v0 … v10, Rebot-B601-Return-v0 / v4, …)
+# train bouncing (for the rally use --task Rebot-B601-Return-v4)
 OMNI_KIT_ACCEPT_EULA=YES bash il.sh scripts/train.py --task Rebot-B601-Bounce-v10 --max_iterations 2000
-bash il.sh -m tensorboard.main --logdir logs/rsl_rl/rebot_b601_bounce
-# watch a trained policy
-bash il.sh scripts/watch_bounce.py --viz kit --onnx deploy/policies/bounce_v10_it7996.onnx
 # export your checkpoint to .onnx + .npz (needs torch, so run it in env_isaaclab3)
 python tools/export_actor.py logs/rsl_rl/rebot_b601_bounce/<run>/model_1999.pt deploy/policies/my_bounce_v10
-# then test it in MuJoCo exactly as in Level 1 (in the Level 1 environment)
+# then run it in MuJoCo exactly as in Level 1 (in the Level 1 environment)
 python real/deploy_bounce.py --backend mujoco --policy deploy/policies/my_bounce_v10.npz --yes
 ```
 
-The training process, rewards, randomization and version history are covered in [docs/05_training.md](docs/05_training.md) (Chinese). Keep the version number in policy file names, because the deployment scripts pick the matching settings from the name.
+The training process, rewards and randomization are covered in [docs/05_training.md](docs/05_training.md) (Chinese). A rally policy's file name must contain `v4`: `deploy_return.py` picks the safety-zone settings from the name.
 
 ### Level 3 · Real robot
 
@@ -332,7 +298,7 @@ All positions are **real**: arm poses from URDF forward kinematics, camera poses
 |---|---|---|---|
 | Arm | Seeed reBot Arm B601-RS (6 axes + gripper; RobStride RS-06 on J1–J3, RS-00 on J4–J6) | 1 | MIT mode over USB-CAN, 1 Mbps. [Seeed wiki quick start](https://wiki.seeedstudio.com/rebot_b601_rs_getting_started/) |
 | Main camera | Intel RealSense D435i | 1 | Uses the left/right **IR** streams (global shutter, 90 fps); color only for calibration |
-| Top camera (optional) | 5 MP USB camera, 30 fps | 1 | Looks down; for cross-checking |
+| Top camera (optional) | 5 MP USB camera, 30 fps | 1 | Looks down |
 | Wrist camera (optional) | 720p USB camera, 30 fps | 1 | Rigidly attached to the paddle; balancing only |
 | Paddle | 3D-printed one-piece `paddle_tcp` (Ø150 mm, PLA, ~99 g) | 1 | Mounted between the two gripper TCP bases. See [hardware/](hardware/README.md) |
 | Paddle face sheet | 3D-printed matte black `face_sheet_D149_T0.8` (Ø149 × 0.8 mm) | 1 | Makes the ball easy to segment |
@@ -357,10 +323,10 @@ The detailed docs are in Chinese for now.
 | [02 Scene and camera layout](docs/02_scene_and_cameras.md) | **Layout figure, stereo principle, placement tips, camera settings, lighting** |
 | [03 Calibration](docs/03_calibration.md) | Intrinsics, arm-based extrinsics, paddle leveling, camera-bump detection |
 | [04 Vision and EKF](docs/04_vision_and_ekf.md) | IR stereo ball detection, triangulation, latency, BallEKF, rally filter |
-| [05 Training and sim2real](docs/05_training.md) | Isaac Lab envs, PPO, observations / actions / rewards, randomization, versions |
-| [Demo 1 · Balancing](docs/demo1_ball_balance.md) | Principle, no-extrinsics trick, results, how to run |
-| [Demo 2 · Bouncing](docs/demo2_ball_bounce.md) | v0 → v10, robustness benchmark, real-robot workflow |
-| [Demo 3 · Rally ](docs/demo3_table_tennis.md) | Safety zones, first real balls, next steps |
+| [05 Training and sim2real](docs/05_training.md) | Isaac Lab envs, PPO, observations / actions / rewards, randomization, training commands |
+| [Demo 1 · Balancing](docs/demo1_ball_balance.md) | Principle, no-extrinsics trick, how to run |
+| [Demo 2 · Bouncing](docs/demo2_ball_bounce.md) | Components, deployment chain, real-robot steps |
+| [Demo 3 · Rally (WIP)](docs/demo3_table_tennis.md) | Lob return, safety zones, training, watchdog, how to run |
 | [Troubleshooting](docs/troubleshooting.md) | Power loss, bumped camera, new paddle |
 | [Print files](hardware/README.md) | STL / STEP / 3MF, print settings, assembly |
 | [Trained policies](deploy/policies/README.md) | Which file is which |
@@ -384,9 +350,9 @@ rebot-b601-pingpong/
 │   ├── perception/              BallEKF (ekf.py), rally filter (return_kf.py), stereo detection
 │   ├── balance.py               balancing controller + filter (numpy)
 │   └── policy_io.py             numpy copy of Isaac Lab's observation / action processing
-├── scripts/                   run inside Isaac Lab: train / play / watch / eval / sysid
+├── scripts/                   scripts run inside Isaac Lab (training entry: train.py)
 ├── real/                      run on a normal PC: drivers (MuJoCo / real), 3 demos, calibration
-├── tools/                     camera stream, calibration, analysis, benchmark, export (no Isaac Lab needed)
+├── tools/                     camera stream, calibration, export and other tools (no Isaac Lab needed)
 ├── tools_docs/                figures, banner and README media
 ├── assets/b601_rs/            training URDFs and meshes
 ├── deploy/policies/           trained policies (.onnx / .npz / .pt)

@@ -46,15 +46,15 @@
 
 ## 简介
 
-用一台 **Seeed reBot Arm B601-RS** 桌面六轴机械臂、一个代替夹爪手指的 **3D 打印一体球拍**、一台放在桌边的 **Intel RealSense D435i**，完成三个乒乓球任务。代码、训练好的策略、打印文件、标定工具和踩过的坑全部开源。
+用一台 **Seeed reBot Arm B601-RS** 桌面六轴机械臂、一个代替夹爪手指的 **3D 打印一体球拍**、一台放在桌边的 **Intel RealSense D435i**，完成三个乒乓球任务。代码、训练好的策略、打印文件和标定工具全部开源。
 
 **三个 demo 都可以在普通 Linux 电脑上用 MuJoCo 跑起来，不需要显卡、不需要机械臂**，约十分钟，见[本地运行](#本地运行)。
 
 - **三个 demo 由易到难**：球在拍面上自动居中、连续颠球、把人打来的高吊球送回人手边（优化中）。
 - **一套参数，仿真和真机共用**：`source/rebot_lab/spec.py` 是关节、限位、增益、姿态、频率、观测顺序的唯一来源。
-- **用机械臂自己标定相机**：球贴在拍面中心，机械臂带着它走约 20 个点，正运动学给出真值 → PnP 求外参（留一法误差中位 **0.48 mm**），工作区里不放任何标记物。
+- **用机械臂自己标定相机**：球贴在拍面中心，机械臂带着它走约 20 个点，正运动学给出真值 → PnP 求外参，工作区里不放任何标记物。
 - **训练里放进真机的“毛病”**：延迟、摩擦、零点误差、看不见的拍面倾斜、相机噪声；策略看到的球来自**和真机完全相同的卡尔曼滤波器**。
-- **先 sim2sim 再上真机**：每个策略先在 MuJoCo 里**走真机部署的同一套代码**验证。
+- **仿真和真机同一套部署代码**：`--backend mujoco` 和 `--backend real` 只换驱动，策略先在 MuJoCo 里跑通再上真机。
 
 ## 三个 Demo
 
@@ -74,25 +74,19 @@
 球放在拍面任意位置，自动滚回中心并保持；只动两个手腕关节。
 - **原理**：对球的位置做 PID，输出拍面倾角（薄壳球纯滚动 `ë = 0.6·g·δ`）；卡尔曼滤波把发出去的倾角当输入，能把约 40 ms 的延迟预测掉；球的位置用相机射线和拍面平面求交点（静止抖动约 0.15 mm）。
 - **免外参**：启动时 J4、J6 各动 3° 再回来，相机直接测出“关节 → 拍面倾斜”的映射。
-- **结果**：真机球位置抖动 0.13 mm；MuJoCo 全部扰动叠加 6/6 成功。
 - **代码**：`real/balance_ball.py` → `source/rebot_lab/balance.py` · **文档**：[demo1_ball_balance.md](docs/demo1_ball_balance.md)
 
 ### ② 颠球：强化学习策略上真机
 
 把球连续颠到拍面上方约 20 cm；从手里放下（10–45 cm）或静止放在拍上都能起颠。
-- **原理**：PPO 策略（`bounce_v10`，MLP 256-128-64）以 50 Hz 输出关节位置目标；球的输入来自 **BallEKF**（飞行 / 撞拍 / 在拍上三种模式，拍面位姿来自编码器的历史）。
-- **结果**：真机单次连续 60 s（设定上限），约 2.8 次/秒，击球点离中心中位 1.7 cm；MuJoCo 基准 11 种扰动 × 24 个球。
+- **原理**：PPO 策略（MLP 256-128-64）以 50 Hz 输出关节位置目标；球的输入来自 **BallEKF**（飞行 / 撞拍 / 在拍上三种模式，拍面位姿来自编码器的历史）。
 - **代码**：`real/deploy_bounce.py` → `source/rebot_lab/perception/ekf.py`、`source/rebot_lab/policy_io.py` · **文档**：[demo2_ball_bounce.md](docs/demo2_ball_bounce.md)
 
 ### ③ 对打（高吊球回球）：还在优化中
 
 人在机械臂正前方 1.0–1.4 m 抛 / 打吊球；拍面后仰约 30°，从下往上把球托回人手边。
 - **原理**：PPO 策略 + 三层安全：只打预测轨迹穿过**击球区**的球；会让拍子出**动作区**的关节目标不执行（“墙”）；关节落后指令太多时**看门狗**停机。
-- **结果（MuJoCo）**：
-  - v3 策略在准备位置附近的来球上 30/30 击中并回到人手边。
-  - 当前 v4_explore 策略面对宽得多、带旋转的来球：穿过击球区的球击中 77 %、回到人手边 43 %。
-  - 真机第一次真球：10 球 8 次挥拍。
-- **正在做**：击球附近的双目配对，按实测来球分布训练 v5。
+- **状态**：机械臂一侧已在真机上跑通；击球附近的双目配对和来球分布还在改。
 - **代码**：`real/deploy_return.py` → `source/rebot_lab/perception/return_kf.py` · **文档**：[demo3_table_tennis.md](docs/demo3_table_tennis.md)
 
 ## 项目整体逻辑
@@ -117,13 +111,13 @@ flowchart TB
 
 - **训练**（Isaac Lab）和**运行**（MuJoCo 或真机）是分开的，只共享 `spec.py`、策略文件和观测处理的 numpy 复刻（`policy_io.py`），所以策略在两边看到的输入完全一样。
 - **`--backend mujoco` 和 `--backend real` 跑的是同一个部署脚本**：策略在 MuJoCo 里通过 `real/deploy_*.py` 能跑，真机上剩下的风险就只是物理和相机，不是代码。
-- **每个策略走同一条 sim2real 阶梯**：Isaac Lab 训练 → MuJoCo 走部署代码跑基准 → 真机**影子模式**（策略只计算，机械臂不动）→ 真机运行。
+- **每个策略走同一条 sim2real 流程**：Isaac Lab 训练 → MuJoCo 里跑部署代码 → 真机**影子模式**（策略只计算，机械臂不动）→ 真机运行。
 
 ### 三个 demo 共用一套框架
 
 | | ① 板球平衡 | ② 颠球 | ③ 对打（优化中） |
 |---|---|---|---|
-| 控制器 | PID（`balance.py`） | PPO 策略 `bounce_v10` | PPO 策略 `return_lob_v4_explore` |
+| 控制器 | PID（`balance.py`） | PPO 策略 | PPO 策略 |
 | 球的估计 | 拍面平面上的卡尔曼滤波 | BallEKF（飞行 + 撞拍 + 在拍上） | 回球卡尔曼滤波（`return_kf.py`） |
 | 相机输入 | D435i（白色拍面）或腕部相机 | D435i 红外双目 90 fps | D435i 红外双目 90 fps |
 | 需要外参标定 | **不需要** | 需要 + 拍面调平 | 需要 |
@@ -155,7 +149,7 @@ sequenceDiagram
 
 | 想了解… | 读这里 |
 |---|---|
-| 所有参数（关节、增益、姿态、各任务版本） | `source/rebot_lab/spec.py` |
+| 所有参数（关节、增益、姿态） | `source/rebot_lab/spec.py` |
 | 颠球任务（观测、奖励、随机化） | `source/rebot_lab/tasks/bounce/bounce_env_cfg.py`、`source/rebot_lab/mdp/` |
 | 真机怎么复刻 Isaac Lab 的观测 / 动作 | `source/rebot_lab/policy_io.py` |
 | 一次部署的完整流程 | `real/deploy_bounce.py`（从 `main()` 开始） |
@@ -169,10 +163,8 @@ sequenceDiagram
 | 级别 | 能做什么 | 需要什么 |
 |---|---|---|
 | **1 · MuJoCo** | 三个 demo 全部在仿真里跑，走真机部署代码 | Linux 电脑，Python 3.10–3.11；不需要显卡和机械臂 |
-| **2 · 训练** | 在 Isaac Lab 里训练、观看策略 | NVIDIA RTX 显卡，Isaac Sim 6.2 + Isaac Lab 3.0 |
+| **2 · 训练** | 在 Isaac Lab 里训练、导出策略 | NVIDIA RTX 显卡，Isaac Sim 6.2 + Isaac Lab 3.0 |
 | **3 · 真机** | 真的跑起来 | reBot Arm B601-RS、D435i、打印的球拍、USB-CAN |
-
-> 级别 1 在 Ubuntu 22.04 上从零验证过（全新 clone + 空的虚拟环境）；其他系统没测过。
 
 ### 级别 1 · 在 MuJoCo 里跑三个 demo（不需要显卡和机械臂）
 
@@ -199,14 +191,7 @@ pip install numpy pyyaml mujoco opencv-python
 python real/balance_ball.py --backend mujoco --yes --episodes 3
 ```
 
-球随机放在拍面上，传感器延迟、噪声、关节误差都打开。预期输出（数字会略有不同）：
-
-```text
-ball on the paddle at (+2.9, +1.0) cm -> balancing
-   -> ok: start 28 mm, settled (<1 cm) after 0.70 s, mean offset over the last 1 s 1.0 mm
-...
-3 episodes: 3 kept on the paddle, settle time (to < 1 cm) median ..., final offset median ... mm
-```
+球随机放在拍面上，传感器延迟、噪声、关节误差都打开，终端会打印每一局球有没有稳在拍面中心。
 
 **第 4 步 · Demo ② 颠球**
 
@@ -214,14 +199,7 @@ ball on the paddle at (+2.9, +1.0) cm -> balancing
 python real/deploy_bounce.py --backend mujoco --policy deploy/policies/bounce_v10_it7996.npz --yes
 ```
 
-从 15–40 cm 放 5 个球，每个颠 30 s（总共约一分钟）。预期输出：
-
-```text
-ball 5: dropped from 29 cm
-  30.0 s, 89 hits, apex 19.9 +- 0.4 cm -> time
-
-5 balls: 100% lasted 30 s, mean 30.0 s, 89.0 hits per ball
-```
+从 15–40 cm 放 5 个球，每个颠 30 s（总共约一分钟），终端会打印每个球颠了多久、击球多少次。
 
 **第 5 步 · Demo ③ 对打**
 
@@ -232,19 +210,10 @@ mkdir -p logs/calib && cp config/calib_example/cams_to_base.json logs/calib/
 python real/deploy_return.py --backend mujoco --policy deploy/policies/return_lob_v4_explore_it4500.npz --yes
 ```
 
-10 个吊球从机械臂前方随机位置打过来，逐个打印结果。当前（优化中）策略的预期汇总：
-
-```text
-10 balls: hit 60%, returned to the player (score > 0.5) 30%, ...
-v4 played (path through the hit zone): 8 balls: hit 75%, returned 38%, ...
-v4 motion-zone aborts: 0, targets stopped by the wall: ..., safety stops: 0
-```
-
-出现 `skipped (path outside the hit zone)` 是正常的：安全规则只打穿过击球区的球。想对比之前在窄来球分布上训练的 v3（预期击中、回球都接近 100 %），换成 `--policy deploy/policies/return_lob_v3_safe_it2998.npz`。
+10 个吊球从机械臂前方随机位置打过来，逐个打印结果。出现 `skipped (path outside the hit zone)` 是正常的：安全规则只打穿过击球区的球。
 
 **看画面**：三条命令都可以加 `--viewer` 打开 MuJoCo 窗口（实时运行）；对打还可以用 `--video logs/return.mp4` 直接录成 MP4。
 **日志**：每次运行都会在 `logs/balance/`、`logs/bounce/` 或 `logs/return/` 写一个 CSV。
-**更多**：`python tools/bounce_benchmark.py deploy/policies/bounce_v10_it7996.npz --repeats 3` 跑完整的颠球鲁棒性基准（11 种条件，比较久）。
 
 ### 级别 2 · 在 Isaac Lab 里训练（NVIDIA 显卡）
 
@@ -260,18 +229,15 @@ cd ~/IsaacLab3 && ./isaaclab.sh -i 'rl[rsl-rl],visualizer[kit]' && cd -
 `il.sh` 用 Isaac Lab 的 Python 运行脚本（默认 `~/miniforge3/envs/env_isaaclab3` 和 `~/IsaacLab3`，路径不同时设置 `ISAACLAB_ENV` / `ISAACLAB_DIR`）。第一次打开 Isaac 窗口要编译 RTX 着色器，需要等几分钟。
 
 ```bash
-# 训练（已注册的任务：Rebot-B601-Reach-v0、Rebot-B601-Bounce-v0 … v10、Rebot-B601-Return-v0 / v4 等）
+# 训练颠球（对打用 --task Rebot-B601-Return-v4）
 OMNI_KIT_ACCEPT_EULA=YES bash il.sh scripts/train.py --task Rebot-B601-Bounce-v10 --max_iterations 2000
-bash il.sh -m tensorboard.main --logdir logs/rsl_rl/rebot_b601_bounce
-# 观看训练好的策略
-bash il.sh scripts/watch_bounce.py --viz kit --onnx deploy/policies/bounce_v10_it7996.onnx
 # 导出成 .onnx + .npz（需要 torch，在 env_isaaclab3 里运行）
 python tools/export_actor.py logs/rsl_rl/rebot_b601_bounce/<run>/model_1999.pt deploy/policies/my_bounce_v10
-# 然后和级别 1 一样在 MuJoCo 里测试（在级别 1 的环境里）
+# 然后像级别 1 一样在 MuJoCo 里运行（在级别 1 的环境里）
 python real/deploy_bounce.py --backend mujoco --policy deploy/policies/my_bounce_v10.npz --yes
 ```
 
-训练过程、奖励、随机化和版本演进见 [docs/05_training.md](docs/05_training.md)。策略文件名里要保留版本号，部署脚本按名字选对应的参数。
+训练过程、奖励和随机化见 [docs/05_training.md](docs/05_training.md)。对打策略的文件名里要带 `v4`，`deploy_return.py` 按名字选安全区参数。
 
 ### 级别 3 · 真机
 
@@ -331,7 +297,7 @@ sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开
 |---|---|---|---|
 | 机械臂 | Seeed reBot Arm B601-RS（6 轴 + 夹爪，RobStride 电机：J1–J3 RS-06，J4–J6 RS-00） | 1 | MIT 模式，USB-CAN 1 Mbps；[Seeed wiki 快速上手](https://wiki.seeedstudio.com/rebot_b601_rs_getting_started/) |
 | 主相机 | Intel RealSense D435i | 1 | 用左右**红外**（全局快门，90 fps）；彩色只在标定时用 |
-| 顶部相机（可选） | 5MP USB 相机，30 fps | 1 | 俯视，交叉验证用 |
+| 顶部相机（可选） | 5MP USB 相机，30 fps | 1 | 俯视 |
 | 腕部相机（可选） | 720P USB 相机，30 fps | 1 | 和拍子刚性连接，只在板球平衡里用 |
 | 球拍 | 3D 打印一体件 `paddle_tcp`（Ø150 mm，PLA，约 99 g） | 1 | 装在夹爪的两个 TCP 底座之间，见 [hardware/](hardware/README.md) |
 | 拍面贴片 | 3D 打印哑光黑薄片 `face_sheet_D149_T0.8`（Ø149 × 0.8 mm） | 1 | 让球更好分割 |
@@ -354,10 +320,10 @@ sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开
 | [02 场景与相机布置](docs/02_scene_and_cameras.md) | **布置图、双目原理、摆放建议、相机参数、灯光** |
 | [03 相机标定](docs/03_calibration.md) | 内参、用机械臂标定外参、拍面调平、相机被碰检测 |
 | [04 视觉检测与 EKF](docs/04_vision_and_ekf.md) | 红外双目找球、三角测量、延迟、BallEKF、回球滤波器 |
-| [05 训练与 Sim2Real](docs/05_training.md) | Isaac Lab 环境、PPO、观测 / 动作 / 奖励、随机化、版本演进 |
-| [Demo 1 板球平衡](docs/demo1_ball_balance.md) | 原理、免外参标定、结果、运行 |
-| [Demo 2 颠球](docs/demo2_ball_bounce.md) | v0→v10、鲁棒性基准、真机流程 |
-| [Demo 3 对打（优化中）](docs/demo3_table_tennis.md) | 安全区、第一次真球、下一步 |
+| [05 训练与 Sim2Real](docs/05_training.md) | Isaac Lab 环境、PPO、观测 / 动作 / 奖励、随机化、训练命令 |
+| [Demo 1 板球平衡](docs/demo1_ball_balance.md) | 原理、免外参标定、运行 |
+| [Demo 2 颠球](docs/demo2_ball_bounce.md) | 组成、部署链路、真机步骤 |
+| [Demo 3 对打（优化中）](docs/demo3_table_tennis.md) | 高吊球回球、安全区、训练要点、看门狗、运行 |
 | [故障恢复](docs/troubleshooting.md) | 断电、相机被碰、换拍子 |
 | [3D 打印文件](hardware/README.md) | STL / STEP / 3MF、打印参数、装配 |
 | [已训练的策略](deploy/policies/README.md) | 每个文件是什么 |
@@ -381,9 +347,9 @@ rebot-b601-pingpong/
 │   ├── perception/              BallEKF（ekf.py）、回球滤波器（return_kf.py）、双目找球
 │   ├── balance.py               板球平衡控制律 + 滤波器（纯 numpy）
 │   └── policy_io.py             真机侧对 Isaac Lab 观测 / 动作处理的 numpy 复刻
-├── scripts/                   在 Isaac Lab 里运行：train / play / watch / eval / sysid
+├── scripts/                   在 Isaac Lab 里运行的脚本（训练入口 train.py）
 ├── real/                      在普通电脑上运行：驱动（MuJoCo / 真机）、三个 demo、标定
-├── tools/                     相机流、标定、分析、基准、导出（不需要 Isaac Lab）
+├── tools/                     相机流、标定、导出等工具（不需要 Isaac Lab）
 ├── tools_docs/                文档用的图、横幅、README 视频处理
 ├── assets/b601_rs/            训练用 URDF 和网格
 ├── deploy/policies/           已训练好的策略（.onnx / .npz / .pt）
