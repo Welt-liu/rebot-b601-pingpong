@@ -232,10 +232,11 @@ class SimRig(BaseDriver):
         self.d.qpos[self.bq:self.bq + 7] = [0.0, -0.6, self.r, 1, 0, 0, 0]
         self.d.qvel[self.bv:self.bv + 6] = 0.0
 
-    def place_ball(self, offset_paddle_xy):
+    def place_ball(self, offset_paddle_xy, height=0.0):
+        # height > 0: the ball starts that far above the face and falls onto it
         R = self.d.xmat[self.pid].reshape(3, 3)
         c = self.d.xpos[self.pid]
-        p = c + R[:, 0] * offset_paddle_xy[0] + R[:, 1] * offset_paddle_xy[1] + R[:, 2] * (self.r + 0.0005)
+        p = c + R[:, 0] * offset_paddle_xy[0] + R[:, 1] * offset_paddle_xy[1] + R[:, 2] * (self.r + 0.0005 + height)
         self.d.qpos[self.bq:self.bq + 7] = [*p, 1, 0, 0, 0]
         self.d.qvel[self.bv:self.bv + 6] = 0.0
 
@@ -574,6 +575,16 @@ def calibrate(arm, vis: Vision, q_base, step: float, ask):
     return J, q_level
 
 
+# A ball dropped onto the paddle bounces a few times first. Stereo center more than AIR_HEIGHT above the face
+# (a resting ball reads 5-35 mm) means it is in the air; measurements are ignored until AIR_HOLD after that.
+AIR_HEIGHT = 0.045
+AIR_HOLD = 0.2
+
+
+def drop_txt(a) -> str:
+    return f"dropped from {100 * a.sim_drop_height:.0f} cm " if a.sim_drop_height > 0 else "placed "
+
+
 def balance(arm, vis: Vision, J, q_level, a, sim: SimRig | None = None, log=None):
     """Runs until Ctrl+C (real) or for the configured episodes (sim). Returns per-episode results (sim)."""
     gains = BalanceGains(kp=a.kp, kd=a.kd, ki=a.ki, max_tilt=np.radians(a.max_tilt), act_delay=a.act_delay_ms / 1000)
@@ -591,12 +602,13 @@ def balance(arm, vis: Vision, J, q_level, a, sim: SimRig | None = None, log=None
     results, ep = [], 0
     rng = np.random.default_rng(a.seed + 1)
     state, last_seen, t_state = "wait", -1e9, vis.now()
+    t_air = -1e9  # last time the ball was seen in the air (bouncing after a drop)
     trace = []
     t_print = 0.0
     if sim is not None:
         off = rng.uniform(0.0, a.sim_max_offset) * np.array([np.cos(th := rng.uniform(0, 2 * np.pi)), np.sin(th)])
-        sim.place_ball(off)
-        print(f"episode {ep + 1}: ball placed at ({100 * off[0]:+.1f}, {100 * off[1]:+.1f}) cm from the center")
+        sim.place_ball(off, a.sim_drop_height)
+        print(f"episode {ep + 1}: ball {drop_txt(a)}at ({100 * off[0]:+.1f}, {100 * off[1]:+.1f}) cm from the center")
     else:
         print("put the ball on the paddle (anywhere). Ctrl+C = stop (slow move back to zero, motors off)")
     while True:
@@ -604,6 +616,11 @@ def balance(arm, vis: Vision, J, q_level, a, sim: SimRig | None = None, log=None
         for t, b, c, n, h_st in vis.poll():
             h = (b - c) @ n
             e = ball_offset(b, c, n)
+            if h_st is not None and h_st > AIR_HEIGHT:
+                t_air = t  # still bouncing: the ray-plane point of a ball in the air is wrong, keep the paddle as is
+                continue
+            if t - t_air < AIR_HOLD:
+                continue
             if not (0.0 < h < 0.045) or not vis.is_ball(e, h_st):
                 continue  # not a ball on the paddle
             if state == "wait":
@@ -678,9 +695,9 @@ def balance(arm, vis: Vision, J, q_level, a, sim: SimRig | None = None, log=None
                     vis.poll()
                 ctrl.reset()
                 off = rng.uniform(0.0, a.sim_max_offset) * np.array([np.cos(th := rng.uniform(0, 2 * np.pi)), np.sin(th)])
-                sim.place_ball(off)
+                sim.place_ball(off, a.sim_drop_height)
                 t_state = vis.now()
-                print(f"episode {ep + 1}: ball placed at ({100 * off[0]:+.1f}, {100 * off[1]:+.1f}) cm from the center")
+                print(f"episode {ep + 1}: ball {drop_txt(a)}at ({100 * off[0]:+.1f}, {100 * off[1]:+.1f}) cm from the center")
         elif st is not None and now - t_print > 0.5:
             t_print = now
             e, v = st
@@ -1130,6 +1147,8 @@ def main() -> None:
     g.add_argument("--episodes", type=int, default=8)
     g.add_argument("--sim-seconds", type=float, default=8.0)
     g.add_argument("--sim-max-offset", type=float, default=0.055, help="m, ball put up to this far from the center")
+    g.add_argument("--sim-drop-height", type=float, default=0.0,
+                   help="m, drop the ball from this height above the paddle instead of placing it")
     g.add_argument("--sim-latency-ms", type=float, default=25.0)
     g.add_argument("--sim-cmd-delay-ms", type=float, default=10.0)
     g.add_argument("--sim-ball-noise-mm", type=float, default=0.8)
