@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 💬 Questions and show-and-tell / 提问与作品分享
+    url: https://github.com/Yakamoz-27/rebot-b601-pingpong/discussions
+    about: Share your setup and videos, or ask how to do something. / 分享你的场景和视频，或提问怎么做。
+  - name: 🤖 reBot Arm hardware (Seeed) / 机械臂本身的问题
+    url: https://wiki.seeedstudio.com/rebot_b601_rs_getting_started/
+    about: Assembly, motors, CAN and firmware of the arm itself. / 机械臂本身的装配、电机、CAN、固件。

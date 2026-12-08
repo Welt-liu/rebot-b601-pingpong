@@ -1,0 +1,145 @@
+{
+  "generated": "2026-12-04T04:10:28",
+  "what": "one-piece printed paddle (hardware/out/paddle_tcp.stl) + 4 x M2.5x12/nut/washer on the TCP bases",
+  "slicer": {
+    "bambu_studio": "BambuStudio_ubuntu22.04-v02.08.02.61-20260820225108.AppImage",
+    "machine": "Bambu Lab A1 0.4 nozzle",
+    "process": "0.20mm Standard @BBL A1",
+    "filament": "Bambu PLA Basic @BBL A1",
+    "overrides": {
+      "wall_loops": "4",
+      "top_shell_layers": "5",
+      "bottom_shell_layers": "5",
+      "sparse_infill_density": "30%"
+    },
+    "filament_density_g_cm3": 1.26,
+    "filament_flow_ratio": "0.98",
+    "slicer_reported_part_weight_g": 95.55,
+    "support_weight_g": 2.39,
+    "print_time_with_supports": "2h 12m 43s",
+    "ready_to_print_3mf": "hardware/out/paddle_tcp_A1_PLA.3mf"
+  },
+  "printed_part": {
+    "mass_kg": 0.09546065529833707,
+    "com_gripper_end_m": [
+      0.027823503790264353,
+      -5.239228723745861e-06,
+      0.012623321241104267
+    ],
+    "inertia_com_kgm2": [
+      [
+        0.000104406577,
+        1.892e-08,
+        -2.4323884e-05
+      ],
+      [
+        1.892e-08,
+        0.000203055672,
+        2.438e-09
+      ],
+      [
+        -2.4323884e-05,
+        2.438e-09,
+        0.000288924641
+      ]
+    ]
+  },
+  "hardware": {
+    "mass_kg": 0.00398,
+    "com_gripper_end_m": [
+      -0.055309,
+      2.510554578298093e-19,
+      0.0
+    ],
+    "inertia_com_kgm2": [
+      [
+        8.68742e-07,
+        -0.0,
+        -0.0
+      ],
+      [
+        -0.0,
+        8.2381e-07,
+        -0.0
+      ],
+      [
+        -0.0,
+        -0.0,
+        5.336e-08
+      ]
+    ]
+  },
+  "paddle_link": {
+    "note": "use this in the URDF / Isaac: axes = gripper_end axes = paddle frame axes (x tool axis, z face normal)",
+    "mass_kg": 0.09944065529833708,
+    "com_gripper_end_m": [
+      0.024496219149062016,
+      -5.029534507049983e-06,
+      0.012118087055057675
+    ],
+    "com_paddle_frame_m": [
+      -0.02569478085093799,
+      -5.029534507049983e-06,
+      -0.008381912944942326
+    ],
+    "inertia_com_kgm2": [
+      [
+        0.000105884142,
+        2.0584e-08,
+        -2.8333363e-05
+      ],
+      [
+        2.0584e-08,
+        0.000230893247,
+        2.691e-09
+      ],
+      [
+        -2.8333363e-05,
+        2.691e-09,
+        0.000315382944
+      ]
+    ],
+    "principal_moments_kgm2": [
+      0.00010211987,
+      0.000230893251,
+      0.000319147213
+    ],
+    "principal_axes_columns": [
+      [
+        0.99129,
+        -0.00016,
+        0.131699
+      ],
+      [
+        -0.000161,
+        -1.0,
+        0.0
+      ],
+      [
+        0.131699,
+        -2.2e-05,
+        -0.99129
+      ]
+    ]
+  },
+  "frames": {
+    "paddle_frame_origin_in_gripper_end_m": [
+      0.050191000000000006,
+      0.0,
+      0.0205
+    ],
+    "paddle_frame_axes": "same as gripper_end"
+  },
+  "check": {
+    "toolpath_mass_vs_slicer_g": [
+      95.46,
+      95.55
+    ],
+    "bed_offset_mm": [
+      128.0,
+      128.0,
+      -0.0
+    ],
+    "toolpath_inset_from_stl_outline_max_mm": 0.211
+  }
+}

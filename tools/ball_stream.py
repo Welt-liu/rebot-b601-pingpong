@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+"""Live ball position for the bounce controller: D435i infrared stereo 90 fps -> the ball in the ROBOT BASE frame
+(extrinsic calibration logs/calib/cams_to_base.json) -> UDP to real/deploy_bounce.py --cams calib.
+
+    ~/miniforge3/envs/graspnet/bin/python tools/ball_stream.py            # live, sends to 127.0.0.1:9870
+    ~/miniforge3/envs/graspnet/bin/python tools/ball_stream.py --show     # + a window (left infrared, candidates)
+    ~/miniforge3/envs/graspnet/bin/python tools/ball_stream.py --replay logs/camera/two_cam/20261206_213724
+                                                                          # offline check on a recording
+
+The rule is the same as in the drop recordings (tools/two_camera_capture.py + tools/drop_analysis.py), nothing else:
+  1. each infrared image: pixels in the ball's grey-level window AND changed vs the EMPTY scene (no ball, arm at
+     home) -> blobs of the ball's size and roundness = candidates
+  2. every left x right candidate pair on the same image row -> 3D point (disparity) -> robot base frame
+  3. exactly ONE such point inside the work volume above the paddle (+-20 cm around it, -5 ... +70 cm above the
+     face) = the ball -> sent; none or several -> nothing is sent for that frame (never a guess)
+The grey-level window and the ball's size come from the newest infrared recording (its step 2: ball resting on the
+paddle), or --box. The empty scene is taken at start, and again whenever real/deploy_bounce.py asks for it
+({"cmd": "learn_empty"} on UDP 9871, sent while the arm holds the home pose with an empty paddle).
+
+Message (JSON, one per frame with a ball): {"t": exposure time (s, host clock), "ball_base": [x, y, z] (m),
+"ray": unit vector camera -> ball (base frame; the stereo error is along it), "n": frame number}.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import socket
+import sys
+import threading
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from drop_analysis import COLUMN_HALF, COLUMN_Z, column, in_column  # noqa: E402  (same work volume)
+
+# lob rally (real/deploy_return.py): the corridor from the player to the paddle, robot base frame (m)
+RETURN_BOX = ((0.25, 1.15), (-0.45, 0.65), (0.05, 1.30))  # player at 1.0-1.4 m: their hand / racket stays out
+from two_camera_capture import GrayFinder, changed  # noqa: E402  (same ball rule)
+
+CAL = ROOT / "logs" / "calib" / "cams_to_base.json"
+DEPLOY = ("127.0.0.1", 9870)
+CMD_PORT = 9871
+
+
+def newest_box():
+    """Grey-level window + ball radius from the newest infrared recording's step 2."""
+    for d in sorted((ROOT / "logs" / "camera" / "two_cam").glob("2*"), reverse=True):
+        f = d / "summary.json"
+        if not f.exists():
+            continue
+        try:
+            S = json.loads(f.read_text())
+        except ValueError:
+            continue
+        box = ((S.get("ref") or {}).get("d435") or {}).get("box")
+        if S.get("d435_mode") == "ir" and box and "g_lo" in box:
+            return box, d.name
+    return None, None
+
+
+class IrBallLocator:
+    """Candidates in both infrared images -> base-frame points inside the work volume."""
+
+    def __init__(self, cal: dict, box: dict, fx: float, fy: float, cx: float, cy: float, B: float, shape=(480, 848),
+                 volume: str = "bounce"):
+        ir = cal["d435"]["ir1"]
+        self.R_cal, self.t_cal = np.array(ir["R_cam_from_base"]), np.array(ir["t_cam_from_base"])
+        self.fx, self.fy, self.cx, self.cy, self.B = fx, fy, cx, cy, B
+        self.shape = shape
+        self.fin = GrayFinder(box["g_lo"], box["g_hi"], r_ref=box.get("r_ref"))
+        self.margin = 2.5 * (box.get("r_ref") or 20.0)
+        self.c0 = column(cal)
+        self.volume = volume  # "bounce": +-20 cm around the paddle; "return": RETURN_BOX
+        self.empty_L = self.empty_R = None
+        self.set_pose(self.R_cal, self.t_cal)
+
+    def inside(self, p) -> bool:
+        if self.volume == "return":
+            return all(lo < x < hi for x, (lo, hi) in zip(p, RETURN_BOX))
+        return in_column(p, self.c0)
+
+    def _corners(self):
+        if self.volume == "return":
+            return [np.array([x, y, z]) for x in RETURN_BOX[0] for y in RETURN_BOX[1] for z in RETURN_BOX[2]]
+        return [self.c0 + np.array([sx * COLUMN_HALF, sy * COLUMN_HALF, z])
+                for sx in (-1, 1) for sy in (-1, 1) for z in COLUMN_Z]
+
+    def set_pose(self, R, t):
+        """Camera pose (base -> left infrared) + the regions of interest that follow from it; swapped in one go
+        (the live loop may be reading it)."""
+        R, t = np.asarray(R, float), np.asarray(t, float)
+        H, W = self.shape
+        uvL, uvR = [], []
+        for p in self._corners():  # the work volume projected into each image (+ a ball radius of margin)
+            pc = R @ p + t
+            if pc[2] < 0.05:  # behind / beside the camera: clip to a near plane
+                pc = pc * (0.05 / max(pc[2], 1e-6)) if pc[2] > 0 else np.array([np.sign(pc[0]) * 10, pc[1], 0.05])
+            u, v = self.fx * pc[0] / pc[2] + self.cx, self.fy * pc[1] / pc[2] + self.cy
+            uvL.append((u, v))
+            uvR.append((u - self.fx * self.B / pc[2], v))
+        m = self.margin
+
+        def roi(uv):
+            uv = np.array(uv)
+            x0, y0 = int(max(0, uv[:, 0].min() - m)), int(max(0, uv[:, 1].min() - m))
+            x1, y1 = int(min(W, uv[:, 0].max() + m)), int(min(H, uv[:, 1].max() + m))
+            return x0, y0, x1, y1
+
+        self.pose = (R, t, -R.T @ t, roi(uvL), roi(uvR))
+
+    def pose_change_mm(self, R, t):
+        """How far a point 15 cm above the paddle moves (camera coordinates) between the current pose and (R, t)."""
+        Rc, tc = self.pose[0], self.pose[1]
+        p = self.c0 + np.array([0.0, 0.0, 0.15])
+        return float(1000 * np.linalg.norm((Rc @ p + tc) - (R @ p + t)))
+
+    def set_empty(self, L, R):
+        self.empty_L, self.empty_R = L.copy(), R.copy()
+
+    def _cands(self, img, empty, roi):
+        x0, y0, x1, y1 = roi
+        crop = img[y0:y1, x0:x1]
+        m = self.fin.mask(crop)
+        if empty is not None:
+            m &= changed(crop, empty[y0:y1, x0:x1])
+        return [(c["u"] + x0, c["v"] + y0, c["rs"]) for c in self.fin.candidates(m)]
+
+    def locate(self, L, R):
+        """-> (list of (p_base, uL, vL, rs) inside the work volume, n_left, n_right)."""
+        Rc, tc, _, roiL, roiR = self.pose
+        cl = self._cands(L, self.empty_L, roiL)
+        cr = self._cands(R, self.empty_R, roiR) if cl else []
+        pts = []
+        for uL, vL, rs in cl:
+            for uR, vR, _ in cr:
+                disp = uL - uR
+                if abs(vL - vR) < 4 and 2.0 < disp < 150:
+                    Z = self.fx * self.B / disp
+                    pc = np.array([(uL - self.cx) * Z / self.fx, (vL - self.cy) * Z / self.fy, Z])
+                    pb = Rc.T @ (pc - tc)
+                    if self.inside(pb):
+                        pts.append((pb, uL, vL, rs))
+        return pts, len(cl), len(cr)
+
+    def message(self, t, p, n):
+        ray = p - self.pose[2]
+        return {"t": float(t), "ball_base": [round(float(x), 5) for x in p],
+                "ray": [round(float(x), 4) for x in ray / np.linalg.norm(ray)], "n": int(n)}
+
+
+# ----------------------------------------------------------------------------------------------------------------
+def replay(d: Path, cal: dict, box: dict) -> None:
+    """Offline: the saved frame pairs of a recording through the live code, compared with the analysis."""
+    S = json.loads((d / "summary.json").read_text())
+    Ki = S["d435_intrinsics"]
+    loc = IrBallLocator(cal, box, Ki["fx"], Ki["fy"], Ki["ppx"], Ki["ppy"], S["baseline_m"])
+    eL, eR = cv2.imread(str(d / "d435_empty.jpg"), 0), cv2.imread(str(d / "d435R_empty.jpg"), 0)
+    loc.set_empty(eL, eR)
+    fL = {int(f.name.split("_")[0]): f for f in (d / "d435").glob("*.jpg")}
+    fR = {int(f.name.split("_")[0]): f for f in (d / "d435R").glob("*.jpg")}
+    both = sorted(set(fL) & set(fR))
+    from drop_analysis import stereo_points_gated
+
+    tl = np.array(S["d435"]["t"], float)
+    ref = {int(np.argmin(np.abs(tl - x[0]))): x[1] for x in stereo_points_gated(S, cal)}  # by frame index
+    n1 = namb = n0 = agree = 0
+    err, ms = [], []
+    for i in both:
+        L, R = cv2.imread(str(fL[i]), 0), cv2.imread(str(fR[i]), 0)
+        t0 = time.perf_counter()
+        pts, _, _ = loc.locate(L, R)
+        ms.append(1000 * (time.perf_counter() - t0))
+        r = ref.get(i)
+        if len(pts) == 1:
+            n1 += 1
+            if r is not None:
+                agree += 1
+                err.append(np.linalg.norm(pts[0][0] - r))
+        elif pts:
+            namb += 1
+        else:
+            n0 += 1
+    print(f"{d.name}: {len(both)} saved frame pairs (JPEG): exactly one ball {n1}, several {namb}, none {n0}; "
+          f"the analysis had a ball in {sum(i in ref for i in both)} of them")
+    if err:
+        print(f"  same frames: {agree}; live vs analysis 3D difference median {1000 * np.median(err):.1f} mm, "
+              f"90 % {1000 * np.percentile(err, 90):.1f} mm (JPEG vs raw frames)")
+    print(f"  processing per frame pair: median {np.median(ms):.1f} ms, 95 % {np.percentile(ms, 95):.1f} ms "
+          f"(budget 11.1 ms at 90 fps); ROI left {loc.pose[3]}, right {loc.pose[4]}")
+
+
+# ----------------------------------------------------------------------------------------------------------------
+class IrPair:
+    """Both D435i infrared cameras, 848x480 @ 90, laser off, fixed exposure / gain (same as the recordings)."""
+
+    def __init__(self, exposure: int, gain: int):
+        import pyrealsense2 as rs
+
+        self.pipe, cfg = rs.pipeline(), rs.config()
+        cfg.enable_stream(rs.stream.infrared, 1, 848, 480, rs.format.y8, 90)
+        cfg.enable_stream(rs.stream.infrared, 2, 848, 480, rs.format.y8, 90)
+        prof = self.pipe.start(cfg)
+        s = prof.get_device().first_depth_sensor()
+        s.set_option(rs.option.emitter_enabled, 0)
+        s.set_option(rs.option.enable_auto_exposure, 0)
+        s.set_option(rs.option.exposure, exposure)
+        s.set_option(rs.option.gain, gain)
+        vp = prof.get_stream(rs.stream.infrared, 1).as_video_stream_profile()
+        vp2 = prof.get_stream(rs.stream.infrared, 2).as_video_stream_profile()
+        self.K = vp.get_intrinsics()
+        self.B = float(abs(vp.get_extrinsics_to(vp2).translation[0]))
+        for _ in range(20):
+            self.pipe.wait_for_frames(2000)
+
+    def grab(self):
+        fs = self.pipe.wait_for_frames(2000)
+        fl, fr = fs.get_infrared_frame(1), fs.get_infrared_frame(2)
+        self.domain = str(fl.get_frame_timestamp_domain())
+        return (fl.get_timestamp() / 1000.0, fl.get_frame_number(), np.asanyarray(fl.get_data()).copy(),
+                np.asanyarray(fr.get_data()).copy())
+
+    def close(self):
+        self.pipe.stop()
+
+
+def live(a, cal: dict, box: dict) -> None:
+    cam = IrPair(a.exposure, a.gain)
+    K = cam.K
+    loc = IrBallLocator(cal, box, K.fx, K.fy, K.ppx, K.ppy, cam.B, volume=a.volume)
+    out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    from cam_motion import camera_motion, moved_pose
+
+    ref_ir = cv2.imread(cal["ref_frames"]["ir"], 0) if cal.get("ref_frames", {}).get("ir") else None
+    Kir = np.array([[K.fx, 0, K.ppx], [0, K.fy, K.ppy], [0, 0, 1.0]])
+
+    def measure_motion(L, R):
+        """-> (corrected pose or None, result dict). The D435i's motion since the calibration, from the background."""
+        if ref_ir is None:
+            return None, {"ok": False, "reason": "no calibration reference image"}
+        r = camera_motion(Kir, cam.B, ref_ir, L, R)
+        if not r["ok"]:
+            return None, r
+        return moved_pose(loc.R_cal, loc.t_cal, r["R"], r["t"]), r
+
+    # empty scene: now, and again on {"cmd": "learn_empty"} from the deploy (arm at home, paddle empty)
+    learn = {"on": False, "frames": [], "done": 0}
+    lock = threading.Lock()
+
+    def take_empty(frames):
+        L = np.median(np.array([f[0] for f in frames]), axis=0).astype(np.uint8)
+        R = np.median(np.array([f[1] for f in frames]), axis=0).astype(np.uint8)
+        loc.set_empty(L, R)
+
+    def cmd_rx():
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.bind(("127.0.0.1", CMD_PORT))
+        while True:
+            try:
+                m = json.loads(s.recvfrom(4096)[0])
+            except (ValueError, OSError):
+                continue
+            if m.get("cmd") == "learn_empty":
+                with lock:
+                    if m.get("on"):
+                        learn["on"], learn["frames"] = True, []
+                    else:
+                        learn["on"] = False
+                        if len(learn["frames"]) >= 5:
+                            take_empty(learn["frames"])
+                            learn["done"] += 1
+                            print(f"\n已重新拍无球画面（{len(learn['frames'])} 帧，机械臂在初始姿态）", flush=True)
+
+    try:
+        threading.Thread(target=cmd_rx, daemon=True).start()
+    except OSError:
+        pass
+    print("开始时请确认：拍子上没有球、手不在画面里（3 秒）……", flush=True)
+    fr = []
+    t_end = time.time() + 3.0
+    while time.time() < t_end:
+        _, _, L, R = cam.grab()
+        fr.append((L, R))
+    take_empty(fr[::3])
+    # has the D435i moved since the calibration? (a bump turns and shifts it; measured from the background)
+    pose, r = measure_motion(loc.empty_L, loc.empty_R)
+    if pose is None:
+        print(f"！没能确认 D435i 和标定时是否一致（{r.get('reason')}）：按原标定运行。"
+              "如果相机被大幅挪动过，要重新标定（real/calibrate_cams.py）")
+    else:
+        ch = loc.pose_change_mm(*pose)
+        if ch < 1.5:
+            print(f"D435i 和标定时一致（转 {r['deg']:.2f}°、移 {r['mm']:.1f} mm，{r['inliers']}/{r['tiles']} 块背景吻合）")
+        else:
+            loc.set_pose(*pose)
+            print(f"D435i 和标定时相比转了 {r['deg']:.2f}°、移了 {r['mm']:.1f} mm（{r['inliers']}/{r['tiles']} 块背景吻合）："
+                  f"已自动修正（拍子上方的球位置变化 {ch:.0f} mm）")
+        if r["deg"] > 5.0 or r["mm"] > 60:
+            print("！相机动得很多：修正可能不准，建议重新标定（real/calibrate_cams.py）")
+
+    # every 5 s in the background: the same check on the newest frames; a new pose is taken only when two checks in a
+    # row agree (a hand or the arm in front of the background must not move the calibration)
+    latest = {"pair": None}
+    watch = {"pending": None, "fails": 0}
+
+    def watcher():
+        while True:
+            time.sleep(5.0)
+            pair = latest["pair"]
+            if pair is None:
+                continue
+            pose, r = measure_motion(*pair)
+            if pose is None:
+                watch["fails"] += 1
+                if watch["fails"] == 3:
+                    print(f"\n！连续 3 次没能确认 D435i 的位置（{r.get('reason')}）：画面被挡住了？", flush=True)
+                continue
+            watch["fails"] = 0
+            ch = loc.pose_change_mm(*pose)
+            if ch < 3.0:
+                watch["pending"] = None
+                continue
+            prev = watch["pending"]
+            if prev is not None and float(1000 * np.linalg.norm((prev[0] @ loc.c0 + prev[1]) - (pose[0] @ loc.c0 + pose[1]))) < 2.0:
+                loc.set_pose(*pose)
+                watch["pending"] = None
+                print(f"\n！D435i 被碰了：转 {r['deg']:.2f}°、移 {r['mm']:.1f} mm（相对标定），已自动修正（球位置变化 {ch:.0f} mm）。"
+                      "无球画面已过时：下次启动部署程序时会重拍", flush=True)
+            else:
+                watch["pending"] = pose
+
+    threading.Thread(target=watcher, daemon=True).start()
+    print(f"无球画面已拍。认球规则：亮度 {box['g_lo']}–{box['g_hi']}、球半径约 {box.get('r_ref', 0):.1f} px（来自 {a.box_src}）；"
+          + (f"工作空间（回球）：x {RETURN_BOX[0]}、y {RETURN_BOX[1]}、z {RETURN_BOX[2]} m（从人到拍子的通道）"
+             if a.volume == "return" else
+             f"工作空间：拍子中心 {np.round(loc.c0, 3)} 周围 ±{100 * COLUMN_HALF:.0f} cm、拍面上方 "
+             f"{100 * COLUMN_Z[0]:.0f}…{100 * COLUMN_Z[1]:.0f} cm")
+          + f"\n发送到 {DEPLOY[0]}:{DEPLOY[1]}。Ctrl+C 结束。", flush=True)
+
+    if "global" not in getattr(cam, "domain", "global").lower():
+        print(f"！D435i 时间戳不是主机时钟（{cam.domain}）：部署程序会把所有测量当成过期的")
+    n = n1 = namb = 0
+    ms, lat = [], []
+    last_print = time.time()
+    last_fn = None
+    gaps = 0
+    show_every = 9
+    try:
+        while True:
+            t, fn, L, R = cam.grab()
+            if last_fn is not None and fn > last_fn + 1:
+                gaps += fn - last_fn - 1
+            last_fn = fn
+            latest["pair"] = (L, R)
+            with lock:
+                if learn["on"] and len(learn["frames"]) < 60:
+                    learn["frames"].append((L, R))
+            t0 = time.perf_counter()
+            pts, nl, nr = loc.locate(L, R)
+            ms.append(1000 * (time.perf_counter() - t0))
+            n += 1
+            if len(pts) == 1:
+                n1 += 1
+                out.sendto(json.dumps(loc.message(t, pts[0][0], fn)).encode(), DEPLOY)
+                lat.append(1000 * (time.time() - t))
+            elif pts:
+                namb += 1
+            if a.show and n % show_every == 0:
+                img = cv2.cvtColor(L, cv2.COLOR_GRAY2BGR)
+                x0, y0, x1, y1 = loc.pose[3]
+                cv2.rectangle(img, (x0, y0), (x1 - 1, y1 - 1), (80, 80, 80), 1)
+                for p, u, v, rs in pts:
+                    cv2.circle(img, (int(u), int(v)), int(max(3, rs)), (0, 255, 0) if len(pts) == 1 else (0, 0, 255), 2)
+                txt = (f"ball {100 * (pts[0][0][2] - loc.c0[2]):.0f} cm above the face" if len(pts) == 1
+                       else ("no ball" if not pts else f"{len(pts)} candidates: not used"))
+                cv2.putText(img, txt, (10, 25), 0, 0.7, (0, 255, 255), 2)
+                cv2.imshow("ball_stream (left infrared)", img)
+                if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
+                    break
+            if time.time() - last_print > 2.0:
+                last_print = time.time()
+                print(f"\r{n} 帧：恰好一个球 {100 * n1 / n:.0f}%、几个候选（不发） {100 * namb / n:.0f}%；"
+                      f"处理 {np.median(ms[-200:]):.1f} ms/帧（95% {np.percentile(ms[-200:], 95):.1f}）；"
+                      f"曝光→发出 {np.median(lat[-200:]) if lat else float('nan'):.0f} ms；相机丢帧 {gaps}   ",
+                      end="", flush=True)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        cam.close()
+        print(f"\n结束：{n} 帧，恰好一个球 {n1}，几个候选 {namb}，相机丢帧 {gaps}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--show", action="store_true", help="window: left infrared image with the candidates (10 Hz)")
+    ap.add_argument("--box", type=Path, default=None,
+                    help="JSON with g_lo, g_hi, r_ref (default: the newest infrared recording's step 2)")
+    ap.add_argument("--exposure", type=int, default=1000, help="us (same as the recordings)")
+    ap.add_argument("--gain", type=int, default=80)
+    ap.add_argument("--replay", type=Path, default=None, help="offline check on a recording directory")
+    ap.add_argument("--volume", choices=["bounce", "return"], default="bounce",
+                    help="return: the whole corridor from the player to the paddle (real/deploy_return.py)")
+    a = ap.parse_args()
+    if not CAL.exists():
+        raise SystemExit("没有外参标定 logs/calib/cams_to_base.json：先运行 real/calibrate_cams.py")
+    cal = json.loads(CAL.read_text())
+    if a.box is not None:
+        box, a.box_src = json.loads(a.box.read_text()), a.box.name
+    elif a.replay is not None:
+        box, a.box_src = json.loads((a.replay / "summary.json").read_text())["ref"]["d435"]["box"], a.replay.name
+    else:
+        box, a.box_src = newest_box()
+        if box is None:
+            raise SystemExit("找不到红外录制的认球参数：先录一次（real/goto_pose.py --backend real --record 25），或给 --box")
+    if a.replay is not None:
+        replay(a.replay, cal, box)
+        return
+    live(a, cal, box)
+
+
+if __name__ == "__main__":
+    main()

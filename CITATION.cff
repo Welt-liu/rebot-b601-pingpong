@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this project, please cite it as below."
+title: "reBot Ping-Pong: Ball Balancing, Bouncing and Rally on the reBot Arm B601-RS"
+type: software
+authors:
+  - name: "Yakamoz-27"
+version: 0.1.0
+date-released: "2026-12-08"
+repository-code: "https://github.com/Yakamoz-27/rebot-b601-pingpong"
+license: Apache-2.0
+keywords:
+  - robotics
+  - sim2real
+  - reinforcement learning
+  - table tennis
+  - Isaac Lab
+  - MuJoCo
+  - RealSense
+  - reBot Arm

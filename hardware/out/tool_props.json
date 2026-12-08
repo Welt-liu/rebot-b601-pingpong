@@ -1,0 +1,143 @@
+{
+  "material": "PLA",
+  "density_kg_m3_solid": 1240.0,
+  "note": "masses assume 100% solid plastic; printed values: hardware/print_props.py -> paddle_print_props.json",
+  "mount": "two official soft-gripper bases on the closed gripper, 4 x M2.5x12 + nuts (XYZ V2 interface)",
+  "paddle_tcp": {
+    "volume_cm3": 106.70396718898486,
+    "mass_kg_solid": 0.13231291931434125,
+    "com_m": [
+      0.01857716601107805,
+      -8.585993724223347e-18,
+      0.010421262418837951
+    ],
+    "inertia_com_kgm2_solid": [
+      [
+        0.000117745271,
+        -0.0,
+        -3.7244491e-05
+      ],
+      [
+        -0.0,
+        0.000273268283,
+        -2.5e-10
+      ],
+      [
+        -3.7244491e-05,
+        -2.5e-10,
+        0.000361493208
+      ]
+    ]
+  },
+  "paddle_print_transform": {
+    "rot_axis": [
+      1,
+      0,
+      0
+    ],
+    "rot_deg": 180.0,
+    "shift_mm": [
+      -98.05,
+      -0.0,
+      20.50000000000001
+    ]
+  },
+  "rear_in_gripper_end_mm": -64.809,
+  "hardware": "4 x M2.5x12 + M2.5 nut + washer (same as XYZ tool); the paddle itself is one printed piece",
+  "ball_probe_tcp": {
+    "volume_cm3": 32.240459726026465,
+    "mass_kg_solid": 0.039978170060272815,
+    "com_m": [
+      -0.010694216277982626,
+      -2.846474779945631e-15,
+      -0.000246685549705729
+    ],
+    "inertia_com_kgm2_solid": [
+      [
+        3.154208e-06,
+        0.0,
+        8.02318e-07
+      ],
+      [
+        0.0,
+        5.64819e-05,
+        -2.5e-10
+      ],
+      [
+        8.02318e-07,
+        -2.5e-10,
+        5.5472098e-05
+      ]
+    ]
+  },
+  "frames_gripper_end_m": {
+    "paddle_face_center": [
+      0.050191000000000006,
+      0.0,
+      0.0205
+    ],
+    "paddle_face_normal": [
+      0.0,
+      0.0,
+      1.0
+    ],
+    "paddle_radius": 0.075,
+    "paddle_collision_thickness": 0.0064,
+    "probe_ball_center": [
+      0.085191,
+      0.0,
+      0.0
+    ],
+    "probe_ball_diameter": 0.04,
+    "paddle_fwd_face_center": [
+      0.035191,
+      0.0,
+      0.0
+    ],
+    "paddle_fwd_face_normal": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "paddle_fwd_collision_thickness": 0.0064
+  },
+  "paddle_fwd": {
+    "volume_cm3": 134.20249492628693,
+    "mass_kg_solid": 0.16641109370859578,
+    "com_m": [
+      0.011956750107966515,
+      -2.7259936489413555e-16,
+      -8.553157479255933e-16
+    ],
+    "inertia_com_kgm2_solid": [
+      [
+        0.000225789239,
+        -0.0,
+        0.0
+      ],
+      [
+        -0.0,
+        0.000215701506,
+        -2.5e-10
+      ],
+      [
+        0.0,
+        -2.5e-10,
+        0.00021498327
+      ]
+    ]
+  },
+  "paddle_fwd_print_transform": {
+    "rot_axis": [
+      0,
+      1,
+      0
+    ],
+    "rot_deg": 90.0,
+    "shift_mm": [
+      -1.4210854715202004e-14,
+      -0.0,
+      100.00000000000001
+    ]
+  }
+}
