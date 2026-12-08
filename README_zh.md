@@ -75,6 +75,8 @@
 
 PPO 策略（MLP 256-128-64）以 50 Hz 输出关节位置目标。球的输入来自 BallEKF，它分飞行、撞拍、躺在拍上三种情况，拍面位姿用编码器历史算。颠多高、来球多快都是训练参数，怎么改、怎么重新训练和部署见 [demo2_ball_bounce.md](docs/demo2_ball_bounce.md#改颠球高度和球速)。
 
+仓库里的文件可以直接运行：`deploy/policies/bounce_v10_it7996.npz` 就是真机上用的最终策略，部署脚本不用改。机械臂和打印的球拍一样、相机满足视野要求、标定通过，就可以不训练直接上真机。相机摆放只是建议，按 demo 文档做好检测就行。
+
 代码：`real/deploy_bounce.py`、`source/rebot_lab/perception/ekf.py`、`source/rebot_lab/policy_io.py`。
 
 ### ③ 对打（优化中）
@@ -82,6 +84,8 @@ PPO 策略（MLP 256-128-64）以 50 Hz 输出关节位置目标。球的输入�
 人站在机械臂前方 1.0–1.4 m 抛或打一个高吊球，拍面后仰约 30°，从下往上把球托回人手边。
 
 策略外面套了三层保护：只打预测轨迹穿过击球区的球；会让拍子出动作区的关节目标直接不发；关节跟不上指令太多时看门狗停机。机械臂这边已经在真机上跑通，击球附近的双目配对和来球分布还在改。
+
+对打还在开发中。仓库里的对打策略是按我的相机位置训练的，建议先标定自己的相机，在本地自己训练、部署，并等待后续版本更新。
 
 代码：`real/deploy_return.py`、`source/rebot_lab/perception/return_kf.py`。文档：[demo3_table_tennis.md](docs/demo3_table_tennis.md)。
 

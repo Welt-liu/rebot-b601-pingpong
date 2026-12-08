@@ -76,6 +76,8 @@ The arm keeps the ball bouncing about 20 cm above the paddle. It starts from a b
 
 A PPO policy (MLP 256-128-64) outputs joint position targets at 50 Hz. Its ball input comes from BallEKF, which models flight, paddle impacts and a ball lying on the paddle, and takes the paddle pose from the encoder history. The bounce height and the incoming ball speeds are training parameters; [demo2_ball_bounce.md](docs/demo2_ball_bounce.md#改颠球高度和球速) explains how to change them, retrain and deploy.
 
+You can run the shipped files as they are: `deploy/policies/bounce_v10_it7996.npz` is the policy used on the real robot, and the deploy scripts need no changes. With the same arm and printed paddle, a camera that meets the view requirements and a calibration that passes, you can skip training. The camera layout is only a recommendation; run the checks in the demo doc.
+
 Code: `real/deploy_bounce.py`, `source/rebot_lab/perception/ekf.py`, `source/rebot_lab/policy_io.py`.
 
 ### 3. Rally (work in progress)
@@ -83,6 +85,8 @@ Code: `real/deploy_bounce.py`, `source/rebot_lab/perception/ekf.py`, `source/reb
 A person 1.0 to 1.4 m in front of the arm throws or hits a lob. The paddle, tilted back about 30°, lifts the ball back to their hand.
 
 The policy is wrapped in three safety layers. It only plays balls whose predicted path crosses a hit zone, a joint target that would take the paddle out of the motion zone is not sent, and a watchdog stops the arm when a joint lags too far behind its command. The arm side works on the robot. Stereo pairing close to the impact and the spread of incoming balls still need work.
+
+This one is still in development. The shipped rally policy was trained with my camera position, so it is better to calibrate your own camera, train and deploy the rally locally, and wait for later versions.
 
 Code: `real/deploy_return.py`, `source/rebot_lab/perception/return_kf.py`. Doc: [demo3_table_tennis.md](docs/demo3_table_tennis.md) (Chinese).
 

@@ -1,6 +1,6 @@
 # Demo 3：对打（高吊球回球），还在优化中
 
-> 机械臂这边（安全区、看门狗、挥拍）已经在真机上跑通，击球附近的双目配对和来球分布还在改。第一次上真机只用很轻的吊球。
+> **对打还在开发中，建议在本地自己训练、部署，并等待后续版本更新。** 机械臂这边（安全区、看门狗、挥拍）已经在真机上跑通，击球附近的双目配对和来球分布还在改。仓库里的 `return_lob_v4_explore_it4500` 是按我的相机位置训练的，你的相机布置不同时不一定能直接用（原因见[相机对这个策略有多重要](#相机对这个策略有多重要)）。最好先完成真机标定，再用自己的标定在本地重新训练（第 2 步），然后按下面的路线一步步检测。第一次上真机只用很轻的吊球。
 
 人站在机械臂正前方 1.0–1.4 m，把球斜着打或抛过来（吊球）。拍面朝人后仰约 30°，先收拍再从下往上托，把球同样以吊球送回人手边。没有球台，球不落地。
 
@@ -13,7 +13,7 @@
 | 步骤 | 做什么 | 需要 |
 |---|---|---|
 | 1 | MuJoCo 里跑通 | 普通 Linux 电脑 |
-| 2 | 训练自己的策略（可选） | NVIDIA 显卡 + Isaac Lab |
+| 2 | 用自己的标定训练策略（建议） | NVIDIA 显卡 + Isaac Lab |
 | 3 | 真机准备：依赖、CAN、球拍、相机、标定、认球参数、调平 | 和颠球一样 |
 | 4 | 用自己的标定在 MuJoCo 里再跑一次 | |
 | 5 | 虚拟来球：真机挥拍，不用相机 | |
@@ -34,14 +34,14 @@ python real/deploy_return.py --backend mujoco --policy deploy/policies/return_lo
 
 每个球打印一行结果，最后有汇总。`skipped (path outside the hit zone)` 是正常的，只有预测轨迹穿过击球区的球才会打。汇总里 `safety stops: 0` 才对。
 
-### 2. 训练自己的策略（可选）
+### 2. 用自己的标定训练策略（建议）
 
 ```bash
 OMNI_KIT_ACCEPT_EULA=YES bash il.sh scripts/train.py --task Rebot-B601-Return-v4 --max_iterations 3000
 python tools/export_actor.py logs/rsl_rl/rebot_b601_return/<run>/model_<轮数>.pt deploy/policies/my_return_lob_v4
 ```
 
-训练会读 `logs/calib/cams_to_base.json` 里的相机位姿来决定球在哪段飞行能被看到，所以最好先完成真机标定，用自己的相机位姿来训。导出的文件名里要带 `v4`，`deploy_return.py` 按名字选安全区参数。训练细节见 [05 训练](05_training.md)。
+训练会读 `logs/calib/cams_to_base.json` 里的相机位姿来决定球在哪段飞行能被看到，所以先做第 3 步里的相机标定，再回来用自己的相机位姿训练。只想先看看效果，也可以直接用仓库里的策略走第 4–6 步的检测。导出的文件名里要带 `v4`，`deploy_return.py` 按名字选安全区参数。训练细节见 [05 训练](05_training.md)。
 
 ### 3. 真机准备
 

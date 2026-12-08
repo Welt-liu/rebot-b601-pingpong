@@ -37,7 +37,7 @@ These apply to every command with `--backend real`, and to anything that talks t
 
 Ask before doing anything:
 
-- Which demo: balancing, bouncing or the rally (the rally is still work in progress).
+- Which demo: balancing, bouncing or the rally. Bouncing runs with the shipped files (`deploy/policies/bounce_v10_it7996.npz`, scripts unchanged) once the camera meets the view requirements and the calibration passes. The rally is still in development: the shipped rally policy was trained with the author's camera position, so recommend that the user calibrates, trains and deploys it locally, and tell them later versions will update it.
 - Hardware: reBot Arm B601-RS, Intel RealSense D435i, printed paddle mounted, USB-CAN adapter. Balancing works without camera calibration; bouncing and the rally need it, and the calibration and the one-time ball recording currently also need a second USB camera looking down at the paddle (any model).
 - Where their D435i is, or can be. Their layout does not have to match the reference one (see Step 3).
 - Linux PC. A GPU is only needed to train new policies; running the shipped ones needs none.
