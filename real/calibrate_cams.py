@@ -658,7 +658,7 @@ def main() -> None:
 
         dev = a.top_device if a.top_device is not None else find_top_device()
         if dev is None:
-            print("没找到顶部相机（'5MP USB Camera'）")
+            print("没找到顶部相机（'5MP USB Camera'）：用 --top-device N 或 REBOT_TOP_CAMERA=N 指定 /dev/videoN")
             raise SystemExit(1)
         print("打开相机 ...")
         d435 = D435Cam()

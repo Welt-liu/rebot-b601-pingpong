@@ -8,7 +8,7 @@ These apply to every command with `--backend real`, and to anything that talks t
 
 - You do not move the arm on your own. Before each real-backend command, tell the user what will move and how, and wait until they say the area is clear and they have a hand on the emergency stop.
 - The scripts ask for `yes` before each motion. The user types it, not you. Don't pipe input into them and don't add `--yes` (it only exists for `--backend mujoco`).
-- Run long-lived processes (camera streams, deploys) in a terminal the user can see and stop, not as a hidden background job.
+- The arm process always runs in a terminal the user can see and stop with Ctrl+C. The camera process may run in the background (`nohup ... > logs/.../stream.log 2>&1 &`, the commands are in each demo doc), but tell the user how to watch its log and how to stop it.
 - Every policy runs in shadow mode first (`--mode shadow`: the policy runs, the arm holds still). Only go to a real run after the user has watched shadow mode and agrees.
 - Keep the safety limits as they are: don't raise `--max-joint-speed` above the value the policy was trained with (6 rad/s for bouncing), don't disable the rally watchdog, don't widen joint windows or zones in `spec.py` to make something work.
 - Never command joint 7 (the gripper). It is locked closed with the paddle mounted. No open, close, home or set-zero commands to it.
@@ -38,7 +38,8 @@ These apply to every command with `--backend real`, and to anything that talks t
 Ask before doing anything:
 
 - Which demo: balancing, bouncing or the rally (the rally is still work in progress).
-- Hardware: reBot Arm B601-RS, Intel RealSense D435i, printed paddle mounted, USB-CAN adapter. Balancing works without camera calibration; bouncing and the rally need it.
+- Hardware: reBot Arm B601-RS, Intel RealSense D435i, printed paddle mounted, USB-CAN adapter. Balancing works without camera calibration; bouncing and the rally need it, and the calibration and the one-time ball recording currently also need a second USB camera looking down at the paddle (any model).
+- Where their D435i is, or can be. Their layout does not have to match the reference one (see Step 3).
 - Linux PC. A GPU is only needed to train new policies; running the shipped ones needs none.
 
 ## Step 1: software and a MuJoCo run
@@ -85,14 +86,27 @@ Check: `ip -details link show can0` shows `state UP` and `bitrate 1000000`. Then
 You can explain these, the user does them:
 
 1. Print and mount the paddle between the two gripper TCP bases: [hardware/README.md](hardware/README.md), [docs/01_hardware.md](docs/01_hardware.md).
-2. Place the D435i at the front-right of the arm, about 0.8 m from the paddle, landscape, nearly level, looking along the robot's +y: [docs/02_scene_and_cameras.md](docs/02_scene_and_cameras.md). No markers are needed.
+2. Place the D435i. The reference spot is the front-right of the arm, about 0.8 m from the paddle, landscape, nearly level, looking along the robot's +y ([docs/02_scene_and_cameras.md](docs/02_scene_and_cameras.md)). No markers are needed. This is a recommendation: the bounce policy never sees the camera, only the ball position and velocity in the base frame, so another spot works as long as
+   - the ball stays in view and unoccluded from 5 cm below to 70 cm above the paddle,
+   - height is not measured along the camera's depth axis (side view at about paddle height, not looking down),
+   - the distance is 0.6 to 1.0 m and the IR stream runs at 90 fps.
+   The rally policy is more sensitive to placement, see [docs/demo3_table_tennis.md](docs/demo3_table_tennis.md#相机对这个策略有多重要).
 3. Light: bright white LEDs, plus a halogen lamp or daylight for the IR image. The lamp itself must not be in the picture.
+4. Mount the top USB camera above the paddle looking down (needed for calibration). It is found by its name `5MP USB Camera`; for another model pass `--top-device N` or set `REBOT_TOP_CAMERA=N` (`/dev/videoN`, names are in `/sys/class/video4linux/*/name`).
 
 First motion test, once the user is ready (the arm goes slowly to the bounce pose and back):
 
 ```bash
 python real/goto_pose.py --backend real
 ```
+
+With the arm held at the bounce pose (don't press Enter in that terminal yet), check the camera view from a second terminal. No calibration is needed for this:
+
+```bash
+python tools/view_check.py
+```
+
+It draws the column from 0 to 50 cm above the paddle into the IR image. The whole column has to be in the picture and the background behind it must not be bright.
 
 ## Step 4: calibration (bouncing and the rally)
 
@@ -104,7 +118,15 @@ Camera extrinsics. The user tapes an orange ball to the paddle center, turns the
 python real/calibrate_cams.py
 ```
 
-The arm visits about 20 points (about a minute) and writes `logs/calib/cams_to_base.json`. It prints reprojection error (px) and leave-one-out error (mm). If the leave-one-out error is more than a few millimeters, look at the saved images in `logs/calib/extrinsic_<time>/` before going on.
+The arm visits about 20 points (about a minute) and writes `logs/calib/cams_to_base.json`. It prints reprojection error (px), leave-one-out error (mm) and at the end the error of locating the ball with both cameras together. Pass: median under 5 mm and max under 10 mm (it says so). If it fails, look at the saved images in `logs/calib/extrinsic_<time>/` and at which camera has the larger leave-one-out error, then move or recalibrate that camera. Don't go on to the arm runs with a failed calibration.
+
+Ball recording. `tools/ball_stream.py` takes its brightness range and the ball's pixel size from one IR recording. Do it once, and again after changing the light or moving the camera:
+
+```bash
+python real/goto_pose.py --backend real --record 25
+```
+
+The arm goes to the bounce pose; the user follows the prompts: empty paddle, hands out of view, Enter; ball resting on the paddle center, Enter; Enter again and drop the ball a few times from about 30 cm. It is saved under `logs/camera/two_cam/<time>/` and `ball_stream.py` uses the newest one. Without it `ball_stream.py` stops and says so.
 
 Paddle leveling. The ball is used as a spirit level:
 
@@ -127,15 +149,27 @@ Two terminals: camera (leave it running) and arm. Start the camera first and kee
 
 Balancing: the tracker needs a white paddle face, so the black sheet has to come off (or use the wrist camera, `--ball-source wrist`). The ball can be put anywhere on the paddle or dropped from 10 to 30 cm above its center.
 
-Bouncing: in shadow mode the user drops balls from 15 to 30 cm and checks the printed hits and targets. For the real run, drop the `--mode shadow` and start with `--max-s 60 --episodes 3`. Keep sessions short, J3 gets hot.
+Checks while running. `ball_stream.py` prints a status line every 2 s: the share of frames with exactly one ball should be high while a ball is in play, processing should stay under 11 ms per frame and exposure-to-send around 20 ms, with no dropped frames. If those numbers are off, fix the camera side first (light, recording, calibration); the policy cannot make up for a bad ball estimate.
 
-Rally: `--phantom` instead of the camera runs a virtual ball through the real arm, useful to check the safety zones without throwing anything.
+Bouncing: in shadow mode the user drops balls from 15 to 30 cm and checks that the printed hits and apex heights match what they see. For the real run, drop the `--mode shadow` and start with `--max-s 60 --episodes 3`. Each ball ends with a reason (time, ball lost by the camera, ball below the paddle, ball out of reach); many "ball lost" endings point to the camera, not the policy. Keep sessions short, J3 gets hot.
+
+Rally: go in this order and run the log check after each stage:
+
+```bash
+python real/deploy_return.py --backend mujoco --policy deploy/policies/return_lob_v4_explore_it4500.npz --yes   # with the user's own logs/calib/cams_to_base.json
+python real/deploy_return.py --backend real --policy deploy/policies/return_lob_v4_explore_it4500.npz --phantom --balls 3
+python real/deploy_return.py --backend real --policy deploy/policies/return_lob_v4_explore_it4500.npz --mode shadow
+python tools/check_return_log.py        # newest logs/return/return_*.csv
+```
+
+`--phantom` runs a virtual ball through the real arm, so the safety zones get checked without throwing anything. `check_return_log.py` looks for joints driven to their window limits. In one early session, after a miss, J2 / J3 / J4 / J6 were pinned at their limits together with raw actions up to 12. If it prints a WARNING, stop and show the user the table; don't go on to a real run. Details: [docs/demo3_table_tennis.md](docs/demo3_table_tennis.md#多个关节到达限制).
 
 ## Changing behaviour
 
 - Bounce height and incoming ball speed: [docs/demo2_ball_bounce.md](docs/demo2_ball_bounce.md#改颠球高度和球速). The height is baked into the policy, so this means retraining (Hydra overrides on the train command, or fine-tuning from `deploy/policies/bounce_v10_it7996.pt` with `--checkpoint`). The deploy script stays the same.
 - Training setup and commands: [docs/05_training.md](docs/05_training.md). Training needs Isaac Sim 6.2 + Isaac Lab 3.0 and runs through `bash il.sh scripts/train.py ...`.
 - A rally policy's file name must contain `v4`; `deploy_return.py` picks its zones by name.
+- Rally training (`Rebot-B601-Return-v4`) reads `logs/calib/cams_to_base.json` to know what the camera sees. If the user's camera is placed differently and the shipped rally policy fails the checks above, retrain with their own calibration file in place.
 - After changing robot or paddle geometry in `spec.py`, regenerate the URDF (`python3 tools/make_urdf.py --task bounce` or `--task return`) and retrain.
 - Any new policy goes MuJoCo first, then shadow mode, then a real run.
 

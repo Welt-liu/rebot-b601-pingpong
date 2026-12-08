@@ -36,6 +36,7 @@ bash il.sh scripts/train.py --task Rebot-B601-Bounce-v10 --max_iterations 2000
 ## 2. 机器人模型
 
 - URDF：`tools/make_urdf.py` 以官方 SDK 的 URDF（实测质量、SDK 关节正方向）为基础，生成训练用的 `assets/b601_rs/urdf/b601_rs_{reach,bounce,return}.urdf`。夹爪手指固定（质量保留），球拍作为一个连杆加进去（质量 / 质心 / 惯量来自打印切片，见 [hardware](../hardware/README.md)）。
+- 仓库里提交的 `b601_rs_bounce.urdf` 球拍是 88.5 g，`bounce_v10_it7996` 就是用它训出来的。现在重新运行 `make_urdf.py --task bounce` 会按 `hardware/out/paddle_print_props.json` 的切片数据写成约 99 g（加上了螺丝螺母，更接近实物）。两种都能用：只跑仓库里的策略不用重新生成；自己重训时建议先重新生成，再用你实际打印的拍子称一下重量对照。
 - 执行器：`ImplicitActuator`，kp / kd 等于真机 MIT 增益，仿真里的 PD 和电机里的 PD 是同一个。
 
 ## 3. 颠球的 MDP
@@ -120,7 +121,8 @@ actor 看到的球是卡尔曼滤波器的输出，和真机部署用的是同�
 # 颠球
 OMNI_KIT_ACCEPT_EULA=YES bash il.sh scripts/train.py --task Rebot-B601-Bounce-v10 --max_iterations 2000
 
-# 对打（需要 logs/calib/cams_to_base.json，没有就先复制示例：config/calib_example/）
+# 对打（读 logs/calib/cams_to_base.json 判断相机看得到哪里：用你自己真机标定出来的那份；
+#      还没标定就先复制示例 config/calib_example/，但那是我的相机位置）
 OMNI_KIT_ACCEPT_EULA=YES bash il.sh scripts/train.py --task Rebot-B601-Return-v4 --max_iterations 3000
 
 # 在已有的 checkpoint 上接着训（也可以直接用仓库里的 deploy/policies/bounce_v10_it7996.pt）
@@ -133,5 +135,6 @@ python tools/export_actor.py logs/rsl_rl/rebot_b601_bounce/<run>/model_<轮数>.
 
 - 命令最后可以用 Hydra 语法临时覆盖任意配置字段，例如 `env.rewards.hit.weight=30`。改颠球高度和来球速度的完整做法见 [Demo 2](demo2_ball_bounce.md#改颠球高度和球速)。
 - 每次训练实际用的完整配置在 `logs/rsl_rl/<实验>/<run>/params/env.yaml`、`agent.yaml`。
+- 对打训练里的相机视锥来自 `logs/calib/cams_to_base.json`（一半回合换成更宽的通用视野），观测噪声按“深度沿 y 方向”设定。相机摆得和参考位置差很多、仓库里的对打策略又过不了 [Demo 3 的检测](demo3_table_tennis.md#复现路线)，就用自己的标定文件重新训练。颠球训练不读相机位姿，不受影响。
 - 对打策略导出时文件名里要带 `v4`（例如 `my_return_lob_v4`），`deploy_return.py` 按名字选安全区和关节窗口参数。
 - 导出的 `.npz` 直接给 `real/deploy_*.py` 用（MuJoCo 和真机一样），见 [README 的本地运行](../README_zh.md#本地运行)。

@@ -8,16 +8,16 @@
 Ball balancing, bouncing and (work in progress) a lob rally on a Seeed reBot Arm B601-RS, with a 3D-printed paddle, one RealSense D435i and policies trained in Isaac Lab.
 
 <p align="center">
-  <img src="docs/images/banner.png" alt="reBot Ping-Pong" width="100%"/>
+  <picture><img src="docs/images/banner.png" alt="reBot Ping-Pong" width="100%"/></picture>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Robot-reBot%20Arm%20B601--RS-ff7a1a" alt="robot"/>
-  <img src="https://img.shields.io/badge/Sim-Isaac%20Lab%203.0%20%7C%20MuJoCo-76b900" alt="sim"/>
-  <img src="https://img.shields.io/badge/RL-PPO%20(rsl--rl)-1f6feb" alt="rl"/>
-  <img src="https://img.shields.io/badge/Camera-RealSense%20D435i-0071c5" alt="camera"/>
-  <img src="https://img.shields.io/badge/Software%20License-Apache--2.0-blue" alt="software license"/>
-  <img src="https://img.shields.io/badge/Hardware%20License-CERN--OHL--W--2.0-green" alt="hardware license"/>
+  <picture><img src="https://img.shields.io/badge/Robot-reBot%20Arm%20B601--RS-ff7a1a" alt="robot"/></picture>
+  <picture><img src="https://img.shields.io/badge/Sim-Isaac%20Lab%203.0%20%7C%20MuJoCo-76b900" alt="sim"/></picture>
+  <picture><img src="https://img.shields.io/badge/RL-PPO%20(rsl--rl)-1f6feb" alt="rl"/></picture>
+  <picture><img src="https://img.shields.io/badge/Camera-RealSense%20D435i-0071c5" alt="camera"/></picture>
+  <picture><img src="https://img.shields.io/badge/Software%20License-Apache--2.0-blue" alt="software license"/></picture>
+  <picture><img src="https://img.shields.io/badge/Hardware%20License-CERN--OHL--W--2.0-green" alt="hardware license"/></picture>
 </p>
 
 ## Contents
@@ -216,12 +216,15 @@ pip install matplotlib pillow imageio imageio-ffmpeg pyrealsense2 "motorbridge>=
 sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # after every boot or USB-CAN replug
 ```
 
-First-time setup, in this order:
+Each demo doc has the full route with the checks at every step: [balancing](docs/demo1_ball_balance.md#复现路线), [bouncing](docs/demo2_ball_bounce.md#复现路线), [rally](docs/demo3_table_tennis.md#复现路线). Balancing needs no calibration and is the easiest to start with. For bouncing and the rally, the first-time setup is:
 
 1. Print and mount the paddle ([hardware/README.md](hardware/README.md)).
-2. Put the D435i next to the arm ([docs/02](docs/02_scene_and_cameras.md)).
-3. Calibrate the camera with the arm: `python real/calibrate_cams.py` ([docs/03](docs/03_calibration.md)).
-4. Level the paddle: `python real/goto_pose.py --backend real --target bounce --level-check`, then `python tools/apply_level_check.py`.
+2. Put the D435i next to the arm and check its view with `python tools/view_check.py` ([docs/02](docs/02_scene_and_cameras.md)).
+3. Calibrate the camera with the arm: `python real/calibrate_cams.py` ([docs/03](docs/03_calibration.md)). It should report a median error under 5 mm.
+4. Record the ball's look once, for the detector: `python real/goto_pose.py --backend real --record 25`.
+5. Level the paddle: `python real/goto_pose.py --backend real --target bounce --level-check`, then `python tools/apply_level_check.py`.
+
+Steps 3 and 4 currently also need a top USB camera looking down at the paddle. Any model works; if it is not the 5 MP camera used here, give its number with `REBOT_TOP_CAMERA=N` (see `ls /sys/class/video4linux/*/name`).
 
 Then use two terminals, one for the camera (leave it running) and one for the arm. Run every new policy in shadow mode first (`--mode shadow`: the policy runs, the arm holds still) and keep a hand on the emergency stop.
 
@@ -235,6 +238,7 @@ Things that catch people out:
 
 - `ball_stream.py` records the empty scene during its first 3 s. Keep the ball and your hands out of view until then.
 - The balancing tracker looks for a white paddle. Take the black face sheet off, or use the wrist camera (`--ball-source wrist`).
+- Rally: after every phantom, shadow or real session run `python tools/check_return_log.py`. It warns when the policy drives several joints to their limits, which is what happens when it runs on states it never saw in training.
 - After a power cut, a bumped camera or a new paddle, see [troubleshooting](docs/troubleshooting.md).
 
 ## Scene and camera layout
@@ -248,10 +252,12 @@ The positions in the figure are measured: arm poses from forward kinematics, cam
 | Paddle center, balance / bounce pose | (0.44, 0.00, 0.36) | face level, up |
 | Paddle center, rally ready pose | (0.45, 0.10, 0.35) | tilted back 30° toward the player |
 | D435i left IR camera | (0.53, −0.77, 0.51) | front-right of the arm, landscape, almost level, looking along +y, 0.79 m from the paddle |
-| Top camera (optional) | (0.54, −0.04, 1.28) | looking down |
+| Top camera | (0.54, −0.04, 1.28) | looking down, used for calibration |
 | Player (rally) | x 1.0–1.4, y −0.3–0.4 | in front of the arm |
 
 Stereo error is largest along the line of sight (it grows with distance squared) and small across it. With the camera looking along the robot's y axis, height and forward position come from the image coordinates (1 to 3 mm) and only y comes from depth (10 to 17 mm). Being nearly level with the paddle keeps the whole bounce column and the falling part of a lob in view without the arm in the way, and at 0.75 to 0.8 m the camera still covers a full lob. The camera is placed by eye relative to the arm and table; its exact pose always comes from the arm calibration, which also notices when it has been bumped. [docs/02](docs/02_scene_and_cameras.md) has the details.
+
+This layout is a recommendation. The policies never see the camera, they get the ball's position and velocity in the robot base frame, so another placement works as long as the ball is tracked well: visible over the whole bounce (5 cm below to 70 cm above the paddle) without being hidden by the arm, height not measured along the camera's depth axis (don't look down from above), 90 fps, and a calibration that passes. The rally is a bit more sensitive because its training used the camera's view; [demo 3](docs/demo3_table_tennis.md#相机对这个策略有多重要) explains how to check yours. Whatever you change, run the checks in the demo docs before the arm moves.
 
 ![Stereo principle](docs/images/stereo_principle.png)
 
@@ -261,7 +267,7 @@ Stereo error is largest along the line of sight (it grows with distance squared)
 |---|---|---|---|
 | Arm | Seeed reBot Arm B601-RS (6 axes + gripper; RobStride RS-06 on J1–J3, RS-00 on J4–J6) | 1 | MIT mode over USB-CAN at 1 Mbps, [Seeed wiki](https://wiki.seeedstudio.com/rebot_b601_rs_getting_started/) |
 | Main camera | Intel RealSense D435i | 1 | left/right IR streams (global shutter, 90 fps); color only for calibration |
-| Top camera (optional) | 5 MP USB camera, 30 fps | 1 | looks down |
+| Top camera | 5 MP USB camera, 30 fps | 1 | looks down; needed for calibration and the one-time ball recording |
 | Wrist camera (optional) | 720p USB camera, 30 fps | 1 | fixed to the paddle, balancing only |
 | Paddle | printed one-piece `paddle_tcp`, Ø150 mm, PLA, about 99 g | 1 | between the two gripper TCP bases, see [hardware/](hardware/README.md) |
 | Face sheet | printed matte black `face_sheet_D149_T0.8` | 1 | makes the ball easy to segment |

@@ -8,16 +8,16 @@
 在 Seeed reBot Arm B601-RS 上做的三个乒乓球小任务：板球平衡、颠球、对打（还在调）。硬件只多了一个 3D 打印球拍和一台 RealSense D435i，策略在 Isaac Lab 里训练。
 
 <p align="center">
-  <img src="docs/images/banner.png" alt="reBot Ping-Pong" width="100%"/>
+  <picture><img src="docs/images/banner.png" alt="reBot Ping-Pong" width="100%"/></picture>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Robot-reBot%20Arm%20B601--RS-ff7a1a" alt="robot"/>
-  <img src="https://img.shields.io/badge/Sim-Isaac%20Lab%203.0%20%7C%20MuJoCo-76b900" alt="sim"/>
-  <img src="https://img.shields.io/badge/RL-PPO%20(rsl--rl)-1f6feb" alt="rl"/>
-  <img src="https://img.shields.io/badge/Camera-RealSense%20D435i-0071c5" alt="camera"/>
-  <img src="https://img.shields.io/badge/Software%20License-Apache--2.0-blue" alt="software license"/>
-  <img src="https://img.shields.io/badge/Hardware%20License-CERN--OHL--W--2.0-green" alt="hardware license"/>
+  <picture><img src="https://img.shields.io/badge/Robot-reBot%20Arm%20B601--RS-ff7a1a" alt="robot"/></picture>
+  <picture><img src="https://img.shields.io/badge/Sim-Isaac%20Lab%203.0%20%7C%20MuJoCo-76b900" alt="sim"/></picture>
+  <picture><img src="https://img.shields.io/badge/RL-PPO%20(rsl--rl)-1f6feb" alt="rl"/></picture>
+  <picture><img src="https://img.shields.io/badge/Camera-RealSense%20D435i-0071c5" alt="camera"/></picture>
+  <picture><img src="https://img.shields.io/badge/Software%20License-Apache--2.0-blue" alt="software license"/></picture>
+  <picture><img src="https://img.shields.io/badge/Hardware%20License-CERN--OHL--W--2.0-green" alt="hardware license"/></picture>
 </p>
 
 ## 目录
@@ -215,12 +215,15 @@ pip install matplotlib pillow imageio imageio-ffmpeg pyrealsense2 "motorbridge>=
 sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开机或重插 USB-CAN 后
 ```
 
-第一次上真机按这个顺序来：
+每个 demo 的文档里都有完整的复现路线和每一步的检查：[板球平衡](docs/demo1_ball_balance.md#复现路线)、[颠球](docs/demo2_ball_bounce.md#复现路线)、[对打](docs/demo3_table_tennis.md#复现路线)。板球平衡不需要标定，最容易上手，建议从它开始。颠球和对打第一次上真机按这个顺序来：
 
 1. 打印并装好球拍（[hardware/README.md](hardware/README.md)）。
-2. 把 D435i 放到机械臂旁边（[docs/02](docs/02_scene_and_cameras.md)）。
-3. 用机械臂标定相机：`python real/calibrate_cams.py`（[docs/03](docs/03_calibration.md)）。
-4. 拍面调平：`python real/goto_pose.py --backend real --target bounce --level-check`，然后 `python tools/apply_level_check.py`。
+2. 把 D435i 放到机械臂旁边，用 `python tools/view_check.py` 检查视野（[docs/02](docs/02_scene_and_cameras.md)）。
+3. 用机械臂标定相机：`python real/calibrate_cams.py`（[docs/03](docs/03_calibration.md)），误差中位要 < 5 mm。
+4. 录一次认球参数：`python real/goto_pose.py --backend real --record 25`。
+5. 拍面调平：`python real/goto_pose.py --backend real --target bounce --level-check`，然后 `python tools/apply_level_check.py`。
+
+第 3、4 步目前还需要一台俯视拍面的顶部 USB 相机，型号不限；不是这里用的 500 万像素那款的话，用 `REBOT_TOP_CAMERA=N` 指定设备号（`ls /sys/class/video4linux/*/name` 能看到）。
 
 之后开两个终端，一个跑相机（一直开着），一个跑机械臂。新策略都先用影子模式（`--mode shadow`，策略照常算，机械臂不动），手放在急停旁边。
 
@@ -234,6 +237,7 @@ sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开
 
 - `ball_stream.py` 启动后的前 3 s 在记录空场景，这段时间拍子上别放球，手也别进画面。
 - 板球平衡的跟踪器找的是白色拍面。贴了黑片就先揭掉，或者改用腕部相机（`--ball-source wrist`）。
+- 对打：每次虚拟来球、影子模式或真机运行后都跑一下 `python tools/check_return_log.py`。策略跑到训练里没见过的状态时会把几个关节一起推到极限，它会报警告。
 - 断电、相机被碰、换了拍子，看[故障恢复](docs/troubleshooting.md)。
 
 ## 场景与相机布置
@@ -247,10 +251,12 @@ sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开
 | 拍面中心，平衡 / 颠球姿态 | (0.44, 0.00, 0.36) | 拍面水平朝上 |
 | 拍面中心，对打准备姿态 | (0.45, 0.10, 0.35) | 朝人后仰 30° |
 | D435i 左红外相机 | (0.53, −0.77, 0.51) | 机械臂右前方，横放，基本水平，朝 +y 看，离拍面 0.79 m |
-| 顶部相机（可选） | (0.54, −0.04, 1.28) | 俯视 |
+| 顶部相机 | (0.54, −0.04, 1.28) | 俯视，标定时用 |
 | 人（对打） | x 1.0–1.4，y −0.3–0.4 | 机械臂正前方 |
 
 双目的误差沿视线方向最大（跟距离平方成正比），垂直视线方向很小。相机沿机器人 y 方向看，高度和前后位置由图像坐标给出（1–3 mm），只有 y 靠深度（10–17 mm）。和拍面差不多平视，整个颠球高度和吊球的下落段都在画面里，也不会被机械臂挡住；0.75–0.8 m 的距离还能看全一整段吊球。相机凭眼睛相对机械臂和桌子摆就行，精确位姿以机械臂标定为准，被碰了也能检测出来。细节见 [docs/02](docs/02_scene_and_cameras.md)。
+
+这个布置是建议，不是硬性要求。策略看不到相机，它拿到的是底座坐标系里的球位置和速度，所以换个位置也行，只要球跟得好：拍面下方 5 cm 到上方 70 cm 都能看到、不被机械臂挡住；高度不要靠深度测（别从上往下看）；90 fps；标定通过。对打稍微敏感一些，因为训练时用到了相机视野，怎么检查见 [Demo 3](docs/demo3_table_tennis.md#相机对这个策略有多重要)。不管怎么摆，机械臂动之前都先把 demo 文档里的检查做一遍。
 
 ![双目原理](docs/images/stereo_principle.png)
 
@@ -260,7 +266,7 @@ sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开
 |---|---|---|---|
 | 机械臂 | Seeed reBot Arm B601-RS（6 轴 + 夹爪，J1–J3 RobStride RS-06，J4–J6 RS-00） | 1 | MIT 模式，USB-CAN 1 Mbps，[Seeed wiki](https://wiki.seeedstudio.com/rebot_b601_rs_getting_started/) |
 | 主相机 | Intel RealSense D435i | 1 | 用左右红外（全局快门，90 fps），彩色只在标定时用 |
-| 顶部相机（可选） | 500 万像素 USB 相机，30 fps | 1 | 俯视 |
+| 顶部相机 | 500 万像素 USB 相机，30 fps | 1 | 俯视；标定和录认球参数时要用 |
 | 腕部相机（可选） | 720P USB 相机，30 fps | 1 | 和拍子固定在一起，只有板球平衡用 |
 | 球拍 | 打印一体件 `paddle_tcp`，Ø150 mm，PLA，约 99 g | 1 | 装在夹爪两个 TCP 底座之间，见 [hardware/](hardware/README.md) |
 | 拍面贴片 | 打印的哑光黑片 `face_sheet_D149_T0.8` | 1 | 方便把球分割出来 |

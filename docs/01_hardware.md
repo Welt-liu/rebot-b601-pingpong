@@ -51,7 +51,7 @@ ip -details -statistics link show can0   # 应有 state UP、ERROR-ACTIVE、bitr
 | 相机 | 接口 | 能力 | 用途 |
 |---|---|---|---|
 | Intel RealSense D435i | USB 3（5 Gbps） | 左右红外全局快门，848×480 最高 90 fps；RGB 最高 60 fps；内置 IMU | 主 3D 传感器，红外双目三角测量 |
-| 顶部 5MP USB 相机 | USB 2 | MJPG 最高 2944×1656，所有分辨率都只有 30 fps，延迟约 60–70 ms | 可选，俯视测 x-y |
+| 顶部 5MP USB 相机 | USB 2 | MJPG 最高 2944×1656，所有分辨率都只有 30 fps，延迟约 60–70 ms | 标定和录认球参数时要用（俯视测 x-y） |
 | 腕部 LRCP 720P | USB 2 | 1280×720，30 fps，卷帘快门 | 可选，和拍子刚性连接，只看球在拍上的位置（平衡 / 接力） |
 
 主传感器用 D435i 红外，是因为球在拍子附近的速度有 2.4–3 m/s。30 fps 时球每帧走 8–10 cm，拖影也很严重；90 fps 全局快门 + 1 ms 曝光，每帧只走约 2.7 cm，拖影约 2 mm。红外帧的曝光时刻有硬件时间戳，实测从曝光到 Python 拿到只有 8.3 ms。

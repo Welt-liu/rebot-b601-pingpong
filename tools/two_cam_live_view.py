@@ -38,6 +38,7 @@ Keys: o overlays on/off | a top overlay: actual (found paddle) / plan | i D435i 
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import sys
 import threading
@@ -61,6 +62,8 @@ ORANGE, GREEN, WHITE, YELLOW, RED = (0, 140, 255), (0, 220, 0), (255, 255, 255),
 
 
 def find_top_device(name: str = "5MP USB Camera") -> int:
+    if os.environ.get("REBOT_TOP_CAMERA"):  # another camera model: its /dev/videoN
+        return int(os.environ["REBOT_TOP_CAMERA"])
     for p in sorted(Path("/sys/class/video4linux").glob("video*"), key=lambda q: int(q.name[5:])):
         try:
             if name in (p / "name").read_text():

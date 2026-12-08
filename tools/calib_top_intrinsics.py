@@ -60,6 +60,8 @@ def make_board(square_mm: float | None = None):
 
 
 def find_top_device(name: str = "5MP USB Camera"):
+    if os.environ.get("REBOT_TOP_CAMERA"):  # another camera model: its /dev/videoN
+        return int(os.environ["REBOT_TOP_CAMERA"])
     for q in sorted(Path("/sys/class/video4linux").glob("video*"), key=lambda x: int(x.name[5:])):
         try:
             if name in (q / "name").read_text():
@@ -450,7 +452,7 @@ def main() -> None:
     n_inner = (spec["squares_x"] - 1) * (spec["squares_y"] - 1)
     dev = a.top_device if a.top_device is not None else find_top_device()
     if dev is None:
-        print("没找到顶部相机（'5MP USB Camera'）")
+        print("没找到顶部相机（'5MP USB Camera'）：用 --top-device N 或 REBOT_TOP_CAMERA=N 指定 /dev/videoN")
         raise SystemExit(1)
     if a.resume and newest_session() is not None:
         sess = newest_session()

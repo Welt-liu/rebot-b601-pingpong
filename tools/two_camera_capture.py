@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -257,7 +258,10 @@ def tune_gray(ball, bg, keep_min=0.9):
 
 
 def find_top_device(name: str = "5MP USB Camera"):
-    """/dev/videoN of the top camera, by name (numbers change after a reboot; video0 is now the wrist camera)."""
+    """/dev/videoN of the top camera: $REBOT_TOP_CAMERA if set (another camera model: its N), else found by name
+    (numbers change after a reboot)."""
+    if os.environ.get("REBOT_TOP_CAMERA"):
+        return int(os.environ["REBOT_TOP_CAMERA"])
     for q in sorted(Path("/sys/class/video4linux").glob("video*"), key=lambda x: int(x.name[5:])):
         try:
             if name in (q / "name").read_text():
@@ -502,7 +506,7 @@ def main() -> None:
     ir = a.d435 == "ir"
     top_dev = a.top_device if a.top_device is not None else find_top_device()
     if top_dev is None:
-        print("没找到顶部相机（名字 '5MP USB Camera'）：插好了吗？可以用 --top-device N 指定 /dev/videoN")
+        print("没找到顶部相机（名字 '5MP USB Camera'）：插好了吗？可以用 --top-device N 或 REBOT_TOP_CAMERA=N 指定 /dev/videoN")
         raise SystemExit(1)
     out = ROOT / "logs" / "camera" / "two_cam" / time.strftime("%Y%m%d_%H%M%S")
     print("相机准备中（约 5 秒）...", flush=True)
