@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f7f6f2" />
+    <meta name="description" content="reBot B601-RS 的浏览器颠球策略仿真。点击放球，可以连续投放多颗。" />
+    <link rel="icon" href="data:," />
+    <title>颠球仿真 · reBot Ping-Pong</title>
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="shell masthead-inner">
+        <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span>reBot Ping-Pong</span></div>
+        <span class="runtime">MuJoCo <b>WASM</b></span>
+      </div>
+    </header>
+    <main class="shell">
+      <div class="intro">
+        <div>
+          <h1>颠球仿真</h1>
+          <p>点击场景中的圆圈放球，可以连续投放多颗。</p>
+        </div>
+        <div class="policy" aria-label="颠球策略 v10，50 赫兹">策略 v10 <span></span> 50 Hz</div>
+      </div>
+      <section class="workbench" aria-label="颠球模拟器">
+        <div class="stage">
+          <div id="viewport" role="button" tabindex="0" aria-disabled="true" aria-label="三维放球区。点击圆圈放球，或按空格、回车在圆心放球。"></div>
+          <p id="status" class="status" data-phase="loading" role="status">正在加载仿真</p>
+          <p id="error" class="error" hidden></p>
+        </div>
+        <div class="console">
+          <dl class="stats" aria-label="颠球统计">
+            <div><dt>场上球数</dt><dd id="balls">—</dd></div>
+            <div><dt>击球次数</dt><dd id="hits">—</dd></div>
+            <div><dt>最近峰值</dt><dd><span id="apex">—</span><small>cm</small></dd></div>
+            <div><dt>持续时间</dt><dd><span id="seconds">—</span><small>s</small></dd></div>
+          </dl>
+          <div class="actions">
+            <button id="reset" class="reset" type="button" disabled><span class="reset-icon" aria-hidden="true"></span>重置</button>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

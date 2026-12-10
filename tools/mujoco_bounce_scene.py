@@ -36,8 +36,8 @@ BALL_STIFFNESS = 1.0e6
 BALL_DAMPING = 90.0  # --drop-test: effective e ~ 0.82 = middle of spec.BOUNCE.BALL_RESTITUTION (20 -> 0.91, 40 -> 0.88, 60 -> 0.86, 90 -> 0.82)
 
 
-def build_model(ball_damp: float = BALL_DAMPING, with_ball: bool = True, cameras: list[dict] | None = None,
-                ball_rgba=None, ball_emission: float = 0.0, urdf=None):
+def build_scene_spec(ball_damp: float = BALL_DAMPING, with_ball: bool = True, cameras: list[dict] | None = None,
+                     ball_rgba=None, ball_emission: float = 0.0, urdf=None):
     """cameras: extra fixed cameras, dicts with name, pos, xyaxes (MuJoCo convention), fovy (deg)
     ball_rgba / ball_emission: ball appearance for camera tests (e.g. a white ball under IR illumination)."""
     import mujoco
@@ -84,7 +84,12 @@ def build_model(ball_damp: float = BALL_DAMPING, with_ball: bool = True, cameras
         for g in s.geoms:
             if g.name == "ball":
                 g.material = "ball_mat"
-    m = s.compile()
+    return s
+
+
+def build_model(ball_damp: float = BALL_DAMPING, with_ball: bool = True, cameras: list[dict] | None = None,
+                ball_rgba=None, ball_emission: float = 0.0, urdf=None):
+    m = build_scene_spec(ball_damp, with_ball, cameras, ball_rgba, ball_emission, urdf).compile()
     # MIT-like actuation: kd as (implicitly integrated) joint damping, armature from spec
     for n, kd, arm in zip(spec.JOINT_NAMES, spec.MIT_KD, spec.ARMATURE):
         j = m.joint(n)
