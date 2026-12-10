@@ -52,6 +52,8 @@
 
 ## 三个 Demo
 
+颠球也可以在浏览器里体验。用鼠标点击场景中的圆圈放球，一轮可投放多颗。B601-RS 使用随仓库发布的 v10 策略颠球。[浏览器仿真启动方式](web_mujoco/README.md)
+
 <table>
 <tr>
 <td align="center" width="33%"><img src="docs/images/balance_real.png" width="100%"/><br/><b>① 板球平衡</b><br/><sub>真机数据</sub></td>

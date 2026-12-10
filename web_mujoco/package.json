@@ -1,0 +1,23 @@
+{
+  "name": "rebot-b601-bounce-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "assets": "python3 scripts/export-assets.py",
+    "predev": "npm run assets",
+    "dev": "vite --host 127.0.0.1",
+    "prebuild": "npm run assets",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "presmoke": "npm run assets",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@mujoco/mujoco": "3.12.0",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.3"
+  }
+}
