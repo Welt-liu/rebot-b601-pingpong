@@ -10,10 +10,12 @@ Put the arm at the bounce start pose first (real/goto_pose.py --backend real) so
 Camera only; stop the infrared tracker first.
 
     python tools/view_check.py
+    python tools/view_check.py --manual-center  # click a mark on the paddle in both IR views
 """
 
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -30,7 +32,47 @@ from rebot_lab.perception.camera import StereoCamera  # noqa: E402
 from rebot_lab.perception.paddle_detector import PaddleDetector  # noqa: E402
 
 
+def pick_paddle_center(cam: StereoCamera, L: np.ndarray, R: np.ndarray) -> np.ndarray | None:
+    window = "Paddle center - left IR | right IR"
+    pair = cv2.cvtColor(np.hstack((L, R)), cv2.COLOR_GRAY2BGR)
+    clicks: list[tuple[int, int] | None] = [None, None]
+
+    def on_mouse(event, x, y, _flags, _param):
+        if event == cv2.EVENT_LBUTTONDOWN:
+            side = int(x >= cam.width)
+            clicks[side] = (x - side * cam.width, y)
+
+    print("Click the same mark at the paddle center in both IR views. Enter confirms, q quits.", flush=True)
+    cv2.namedWindow(window, cv2.WINDOW_NORMAL)
+    try:
+        cv2.setMouseCallback(window, on_mouse)
+        while True:
+            view = pair.copy()
+            for side, point in enumerate(clicks):
+                if point is not None:
+                    x, y = point
+                    cv2.drawMarker(view, (x + side * cam.width, y), (0, 255, 0))
+            cv2.imshow(window, view)
+            key = cv2.waitKey(30) & 0xFF
+            if key in (ord("q"), 27):
+                return None
+            left, right = clicks
+            if key in (10, 13) and left is not None and right is not None:
+                uL, vL = left
+                uR, vR = right
+                center = cam.triangulate(uL, vL, uR, vR)
+                if abs(vL - vR) <= 4 and center is not None:
+                    print(f"paddle center selected: {np.linalg.norm(center):.2f} m from the camera")
+                    return center
+                print("The stereo points do not match. Click the same mark in both views again.", flush=True)
+    finally:
+        cv2.destroyWindow(window)
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manual-center", action="store_true", help="click the paddle center in both IR images")
+    args = parser.parse_args()
     out = ROOT / "logs" / "camera" / "view_check.png"
     up, g = measure_gravity(1.0)
     Rw = world_from_cam(up)
@@ -62,16 +104,20 @@ def main() -> None:
     cam = StereoCamera(width=848, height=480, fx=K.fx, fy=K.fy, cx=K.ppx, cy=K.ppy, baseline=base, T_base_cam=T)
     print(f"camera looks {tilt:.0f} deg below the horizon (accelerometer |a| = {g:.2f} m/s^2)")
     vis = cv2.cvtColor(L, cv2.COLOR_GRAY2BGR)
-    obs = PaddleDetector(cam, radius=0.0733).detect(L, R, acquire=True)
-    if obs is None:
-        print("paddle NOT found in the infrared image (seen too flat from the side, hidden, or not lit?)")
+    if args.manual_center:
+        c = pick_paddle_center(cam, L, R)
     else:
-        c = obs.center
-        dist = float(np.linalg.norm(c))
-        print(f"paddle found: {dist:.2f} m from the camera, face tilt {obs.tilt_deg:.1f} deg, image ellipse "
-              f"{np.round(obs.ellL[0], 0)} size {np.round(obs.ellL[1], 0)}")
-        cv2.ellipse(vis, (tuple(int(x) for x in obs.ellL[0]), tuple(int(x / 2) for x in obs.ellL[1]), obs.ellL[2]),
-                    (255, 128, 0), 1)
+        obs = PaddleDetector(cam, radius=0.0733).detect(L, R, acquire=True)
+        c = obs.center if obs is not None else None
+        if obs is None:
+            print("paddle NOT found in the infrared image. If the center is visible, try --manual-center.")
+        else:
+            dist = float(np.linalg.norm(c))
+            print(f"paddle found: {dist:.2f} m from the camera, face tilt {obs.tilt_deg:.1f} deg, image ellipse "
+                  f"{np.round(obs.ellL[0], 0)} size {np.round(obs.ellL[1], 0)}")
+            cv2.ellipse(vis, (tuple(int(x) for x in obs.ellL[0]), tuple(int(x / 2) for x in obs.ellL[1]), obs.ellL[2]),
+                        (255, 128, 0), 1)
+    if c is not None:
         print(f"{'above the face':>15s} {'image (u, v)':>14s} {'ball r px':>9s} {'background':>10s}")
         for h in np.arange(0.0, 0.501, 0.05):
             p = c + np.array([0.0, 0.0, h + 0.02])
@@ -88,7 +134,9 @@ def main() -> None:
                             0.4, (0, 255, 0), 1)
             print(f"{100 * h:12.0f} cm {('(%4.0f, %4.0f)' % (uL, v)) if inside else 'outside':>14s} {r:9.1f} "
                   f"{('%10.0f' % bg) if bg is not None else '         -'}")
-    cv2.imwrite(str(out), vis)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if not cv2.imwrite(str(out), vis):
+        raise OSError(f"Could not save infrared image to {out}")
     print("image:", out)
 
 
