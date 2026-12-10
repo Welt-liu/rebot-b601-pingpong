@@ -3,7 +3,6 @@ import { createActor } from './actor.js';
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const DROP_RADIUS = 0.12;
 const RECYCLE_DELAY = 1.1;
-const TARGET_SWITCH_MARGIN = 0.035;
 
 export function createSimulation(mujoco, model, config, weights) {
   const data = new mujoco.MjData(model);
@@ -27,27 +26,28 @@ export function createSimulation(mujoco, model, config, weights) {
   const goal = Float64Array.from(config.home);
   const drive = goal.slice();
   const dropCenter = new Float64Array(3);
-  const state = { phase: 'ready', hits: 0, balls: 0, apex: null, seconds: 0 };
-  const balls = config.balls.map((name, index) => {
-    const body = id('BODY', name);
-    const joint = model.body_jntadr[body];
-    return {
-      geom: id('GEOM', name),
-      q: model.jnt_qposadr[joint],
-      v: model.jnt_dofadr[joint],
-      parkY: -1.2 - index * 0.09,
-      active: false,
-      visible: false,
-      touched: false,
-      paddleContact: false,
-      fallingFast: false,
-      wasRising: false,
-      recycleAt: 0,
-      stillSince: null,
-    };
-  });
-  const ballByGeom = new Map(balls.map((ball) => [ball.geom, ball]));
-  let targetBall = null;
+  const state = { phase: 'ready', hits: 0, active: false, apex: null, bestApex: null, seconds: 0 };
+
+  const ballName = config.balls[0];
+  const ballBody = id('BODY', ballName);
+  const ballJoint = model.body_jntadr[ballBody];
+  const ball = {
+    geom: id('GEOM', ballName),
+    q: model.jnt_qposadr[ballJoint],
+    v: model.jnt_dofadr[ballJoint],
+    parkY: -1.2,
+    active: false,
+    visible: false,
+    touched: false,
+    paddleContact: false,
+    fallingFast: false,
+    wasRising: false,
+    recycleAt: 0,
+    stillSince: null,
+  };
+  const balls = [ball];
+
+  let targetActive = false;
   let startTime = 0;
   let policyCounter = 0;
 
@@ -56,7 +56,7 @@ export function createSimulation(mujoco, model, config, weights) {
     model.dof_armature[qvel[i]] = config.armature[i];
     model.dof_frictionloss[qvel[i]] = 0.3; // Native deploy_bounce.py MuJoCo default.
   }
-  for (const ball of balls) {
+  {
     const body = model.geom_bodyid[ball.geom];
     model.dof_damping.fill(config.ballMass * config.ballDamping, ball.v, ball.v + 3);
     model.body_inertia.fill(
@@ -65,33 +65,34 @@ export function createSimulation(mujoco, model, config, weights) {
     );
   }
 
-  function moveBall(ball, x, y, z) {
+  function moveBall(x, y, z) {
     data.qpos.set([x, y, z, 1, 0, 0, 0], ball.q);
     data.qvel.fill(0, ball.v, ball.v + 6);
     data.qacc_warmstart.fill(0, ball.v, ball.v + 6);
   }
 
-  function parkBall(ball) {
-    moveBall(ball, 0, ball.parkY, config.ballRadius);
+  function parkBall() {
+    moveBall(0, ball.parkY, config.ballRadius);
     ball.visible = false;
     ball.active = false;
   }
 
   function detectPaddleContact() {
-    if (!data.ncon) return;
-    const positions = data.qpos;
+    if (!data.ncon || !ball.active || !ball.fallingFast || ball.paddleContact) return;
     const face = data.xpos[paddle + 2];
-    if (!balls.some((ball) => ball.active && ball.fallingFast && !ball.paddleContact &&
-      Math.abs(positions[ball.q + 2] - face) < 0.07)) return;
+    if (Math.abs(data.qpos[ball.q + 2] - face) >= 0.07) return;
     const contacts = data.contact;
     const geomBodies = model.geom_bodyid;
     for (let i = 0; i < contacts.size(); i++) {
       const contact = contacts.get(i);
       const { geom1, geom2 } = contact;
       contact.delete();
-      const ball = geomBodies[geom1] === paddleBody ? ballByGeom.get(geom2)
-        : geomBodies[geom2] === paddleBody ? ballByGeom.get(geom1) : null;
-      if (ball?.active && ball.fallingFast) ball.paddleContact = true;
+      const hitsBall = (geomBodies[geom1] === paddleBody && geom2 === ball.geom)
+        || (geomBodies[geom2] === paddleBody && geom1 === ball.geom);
+      if (hitsBall) {
+        ball.paddleContact = true;
+        break;
+      }
     }
     contacts.delete();
   }
@@ -106,7 +107,7 @@ export function createSimulation(mujoco, model, config, weights) {
         controls[motors[i]] = clamp(torque, -config.effort[i], config.effort[i]);
       }
       mujoco.mj_step(model, data);
-      if (state.balls) detectPaddleContact();
+      if (ball.active) detectPaddleContact();
     }
     const maxStep = config.targetRate * config.servoDt;
     for (let i = 0; i < joints; i++) {
@@ -117,7 +118,7 @@ export function createSimulation(mujoco, model, config, weights) {
   mujoco.mj_resetData(model, data);
   const homePositions = data.qpos;
   qpos.forEach((address, i) => { homePositions[address] = config.home[i]; });
-  balls.forEach(parkBall);
+  parkBall();
   mujoco.mj_forward(model, data);
   for (let i = 0; i < Math.round(0.8 / config.servoDt); i++) stepMotor();
   const settledPose = data.qpos.slice();
@@ -126,7 +127,8 @@ export function createSimulation(mujoco, model, config, weights) {
   const dropHeight = center[paddle + 2] + config.ballRadius + config.dropHeight;
   dropCenter.set([center[paddle], center[paddle + 1], dropHeight]);
 
-  function reset() {
+  function reset(preserveBest = false) {
+    const previousBest = preserveBest ? state.bestApex : null;
     mujoco.mj_resetData(model, data);
     data.qpos.set(settledPose);
     data.qvel.set(settledVelocity);
@@ -134,87 +136,66 @@ export function createSimulation(mujoco, model, config, weights) {
     goal.set(config.home);
     drive.set(config.home);
     previousRaw.fill(0);
-    Object.assign(state, { phase: 'ready', hits: 0, balls: 0, apex: null, seconds: 0 });
-    targetBall = null;
+    Object.assign(state, {
+      phase: 'ready',
+      hits: 0,
+      active: false,
+      apex: null,
+      bestApex: previousBest,
+      seconds: 0,
+    });
+    targetActive = false;
     policyCounter = 0;
-    for (const ball of balls) {
-      ball.active = false;
-      ball.visible = false;
-    }
+    ball.active = false;
+    ball.visible = false;
   }
 
   function releasePoint(x, y) {
-    const inside = (px, py) => Math.hypot(px - dropCenter[0], py - dropCenter[1]) <= DROP_RADIUS;
-    if (!inside(x, y)) return null;
-    if (state.phase === 'finished') return [x, y];
-    if (!balls.some((ball) => !ball.active)) return null;
-    const positions = data.qpos;
-    const clear = (px, py) => balls.every(({ visible, q }) => !visible ||
-      Math.hypot(positions[q] - px, positions[q + 1] - py, positions[q + 2] - dropHeight) > 2 * config.ballRadius);
-    if (clear(x, y)) return [x, y];
-
-    // Fast repeated clicks can arrive before the previous ball has cleared the release point.
-    const spacing = 2 * config.ballRadius + 0.003;
-    for (const distance of [spacing, 2 * spacing]) {
-      for (let i = 0; i < 6; i++) {
-        const angle = i * Math.PI / 3;
-        const px = x + distance * Math.cos(angle);
-        const py = y + distance * Math.sin(angle);
-        if (inside(px, py) && clear(px, py)) return [px, py];
-      }
-    }
-    return null;
+    if (Math.hypot(x - dropCenter[0], y - dropCenter[1]) > DROP_RADIUS) return null;
+    return [x, y];
   }
 
   function release(x = dropCenter[0], y = dropCenter[1]) {
     const point = releasePoint(x, y);
     if (!point) return false;
-    if (state.phase === 'finished') reset();
-    if (state.phase === 'ready') {
-      startTime = data.time;
-      state.phase = 'falling';
-    }
-    const ball = balls.find(({ visible }) => !visible) ?? balls.find(({ active }) => !active);
+    if (state.phase !== 'ready') reset(true);
+    startTime = data.time;
+    state.phase = 'falling';
+    state.active = true;
     Object.assign(ball, {
-      active: true, visible: true, touched: false, paddleContact: false, fallingFast: false,
-      wasRising: false, stillSince: null, recycleAt: 0,
+      active: true,
+      visible: true,
+      touched: false,
+      paddleContact: false,
+      fallingFast: false,
+      wasRising: false,
+      stillSince: null,
+      recycleAt: 0,
     });
-    moveBall(ball, ...point, dropHeight);
+    moveBall(...point, dropHeight);
     mujoco.mj_forward(model, data);
-    state.balls++;
     return true;
   }
 
-  function chooseBall() {
+  function isBallInHitZone() {
+    if (!ball.active) return false;
     const positions = data.qpos;
     const velocities = data.qvel;
-    let next = null;
-    let bestTime = Infinity;
-    for (const ball of balls) {
-      if (!ball.active) continue;
-      const { q, v } = ball;
-      const verticalSpeed = velocities[v + 2];
-      if (verticalSpeed > -0.4 && !ball.touched && ball !== targetBall) continue;
-      const height = Math.max(0, positions[q + 2] - data.xpos[paddle + 2] - config.ballRadius);
-      const arrival = (verticalSpeed + Math.sqrt(verticalSpeed ** 2 + 2 * 9.81 * height)) / 9.81;
-      const hitX = positions[q] + arrival * velocities[v];
-      const hitY = positions[q + 1] + arrival * velocities[v + 1];
-      if (Math.hypot(hitX - dropCenter[0], hitY - dropCenter[1]) > DROP_RADIUS) continue;
-      const score = arrival - (ball === targetBall ? TARGET_SWITCH_MARGIN : 0);
-      if (score < bestTime) {
-        next = ball;
-        bestTime = score;
-      }
-    }
-    return next;
+    const { q, v } = ball;
+    const verticalSpeed = velocities[v + 2];
+    if (verticalSpeed > -0.4 && !ball.touched && !targetActive) return false;
+    const height = Math.max(0, positions[q + 2] - data.xpos[paddle + 2] - config.ballRadius);
+    const arrival = (verticalSpeed + Math.sqrt(verticalSpeed ** 2 + 2 * 9.81 * height)) / 9.81;
+    const hitX = positions[q] + arrival * velocities[v];
+    const hitY = positions[q + 1] + arrival * velocities[v + 1];
+    return Math.hypot(hitX - dropCenter[0], hitY - dropCenter[1]) <= DROP_RADIUS;
   }
 
   function evaluate() {
-    const ball = chooseBall();
-    if (!ball) {
+    if (!isBallInHitZone()) {
       goal.set(config.home);
       previousRaw.fill(0);
-      targetBall = null;
+      targetActive = false;
       return;
     }
     const positions = data.qpos;
@@ -222,7 +203,7 @@ export function createSimulation(mujoco, model, config, weights) {
     for (let i = 0; i < joints; i++) {
       obs[i] = positions[qpos[i]] - config.home[i];
       obs[joints + i] = velocities[qvel[i]];
-      if (!targetBall) goal[i] = clamp(positions[qpos[i]], ...config.limits[i]);
+      if (!targetActive) goal[i] = clamp(positions[qpos[i]], ...config.limits[i]);
     }
     obs.set(positions.subarray(ball.q, ball.q + 3), joints * 2);
     obs.set(velocities.subarray(ball.v, ball.v + 3), joints * 2 + 3);
@@ -233,59 +214,58 @@ export function createSimulation(mujoco, model, config, weights) {
       const target = lo + (hi - lo) * (1 + clamp(raw[i], -1, 1)) * 0.5;
       goal[i] = config.alpha * target + (1 - config.alpha) * goal[i];
     }
-    targetBall = ball;
+    targetActive = true;
     previousRaw.set(raw);
     state.phase = 'bouncing';
   }
 
-  function updateBalls() {
+  function updateBall() {
+    if (!ball.active) {
+      if (ball.visible && data.time >= ball.recycleAt) parkBall();
+      return;
+    }
     const positions = data.qpos;
     const velocities = data.qvel;
-    const center = data.xpos;
-    for (const ball of balls) {
-      if (!ball.active) {
-        if (ball.visible && data.time >= ball.recycleAt) parkBall(ball);
-        continue;
+    const { q, v } = ball;
+    const height = positions[q + 2] - data.xpos[paddle + 2];
+    const velocity = velocities[v + 2];
+    if (velocity < -0.3) ball.fallingFast = true;
+    if (ball.fallingFast && velocity > 0.3) {
+      if (ball.paddleContact) {
+        state.hits++;
+        ball.touched = true;
       }
-      const { q, v } = ball;
-      const height = positions[q + 2] - center[paddle + 2];
-      const velocity = velocities[v + 2];
-      if (velocity < -0.3) ball.fallingFast = true;
-      if (ball.fallingFast && velocity > 0.3) {
-        if (ball.paddleContact) {
-          state.hits++;
-          ball.touched = true;
-        }
-        ball.fallingFast = false;
-        ball.paddleContact = false;
-      }
-      if (ball.touched && ball.wasRising && velocity <= 0 && height > 0.03) {
-        state.apex = height - config.ballRadius;
-      }
-      ball.wasRising = velocity > 0;
+      ball.fallingFast = false;
+      ball.paddleContact = false;
+    }
+    if (ball.touched && ball.wasRising && velocity <= 0 && height > 0.03) {
+      const apex = height - config.ballRadius;
+      state.apex = apex;
+      state.bestApex = state.bestApex === null ? apex : Math.max(state.bestApex, apex);
+    }
+    ball.wasRising = velocity > 0;
 
-      const reach = Math.hypot(positions[q] - dropCenter[0], positions[q + 1] - dropCenter[1]);
-      const still = Math.hypot(...velocities.subarray(v, v + 3)) < 0.05 &&
-        height < config.ballRadius + 0.002;
-      ball.stillSince = still ? (ball.stillSince ?? data.time) : null;
-      const resting = ball.stillSince !== null && data.time - ball.stillSince > 0.35;
-      if (height < -0.05 || reach > 0.25 || resting) {
-        ball.active = false;
-        ball.recycleAt = data.time + RECYCLE_DELAY;
-        state.balls--;
-      }
+    const reach = Math.hypot(positions[q] - dropCenter[0], positions[q + 1] - dropCenter[1]);
+    const still = Math.hypot(...velocities.subarray(v, v + 3)) < 0.05 &&
+      height < config.ballRadius + 0.002;
+    ball.stillSince = still ? (ball.stillSince ?? data.time) : null;
+    const resting = ball.stillSince !== null && data.time - ball.stillSince > 0.35;
+    if (height < -0.05 || reach > 0.25 || resting) {
+      ball.active = false;
+      ball.recycleAt = data.time + RECYCLE_DELAY;
+      state.active = false;
     }
   }
 
   function step() {
-    if (state.phase === 'ready' || (state.phase === 'finished' && !balls.some(({ visible }) => visible))) return;
-    if (policyCounter === 0 && state.balls) evaluate();
+    if (state.phase === 'ready' || (state.phase === 'finished' && !ball.visible)) return;
+    if (policyCounter === 0 && ball.active) evaluate();
     policyCounter = (policyCounter + 1) % policySteps;
     stepMotor();
-    updateBalls();
-    if (state.balls) {
+    updateBall();
+    if (ball.active) {
       state.seconds = data.time - startTime;
-      state.phase = targetBall ? 'bouncing' : 'falling';
+      state.phase = targetActive ? 'bouncing' : 'falling';
     } else if (state.phase !== 'finished') {
       state.phase = 'finished';
       goal.set(config.home);
@@ -293,5 +273,16 @@ export function createSimulation(mujoco, model, config, weights) {
   }
 
   reset();
-  return { data, balls, dropCenter, dropRadius: DROP_RADIUS, state, reset, releasePoint, release, step };
+  return {
+    data,
+    ball,
+    balls,
+    dropCenter,
+    dropRadius: DROP_RADIUS,
+    state,
+    reset: () => reset(false),
+    releasePoint,
+    release,
+    step,
+  };
 }

@@ -1,14 +1,14 @@
 # 浏览器颠球仿真
 
-在圆圈内移动鼠标瞄准，每点击一次就从拍面上方约 25 cm 处放一颗球。可以连续点击，同时在场最多 8 颗。连续点击同一位置时，系统会稍微错开落点，避免两颗球重叠。页面显示场上球数、累计击球次数、最近峰值和持续时间。点击「重置」可清空场景。
+在拍面上方圆圈内移动鼠标瞄准，点击（或按 `Space` / `Enter` / 点击「放球」按钮）即可从拍面上方约 25 cm 处放置**单颗**乒乓球。画面支持鼠标拖拽旋转 3D 视角、滚轮缩放以及快捷视角切换（默认 / 侧视 / 俯视）；页面实时显示击球次数、最近峰值、最高纪录与持续时间，点击「重置」（或按 `R`）可清空当前回合。
 
 ## 本地运行
 
 开发机需要 Node.js 20，以及装有 NumPy 和 MuJoCo 的 Python 环境。若已能运行项目的 Python 颠球 demo，直接用同一个环境。
 
 ```sh
+conda activate rebot-wasm   # 已安装 numpy、mujoco>=3.6,<4、pyyaml
 cd web_mujoco
-python3 -m pip install numpy 'mujoco>=3.6'
 npm ci
 npm run dev
 ```
@@ -19,7 +19,7 @@ npm run dev
 
 ## 模型与验证
 
-- 启动和构建时，从 [MuJoCo 颠球场景](../tools/mujoco_bounce_scene.py) 导出同一个 B601-RS 模型、拍面和乒乓球。
+- 启动和构建时，从 [MuJoCo 颠球场景](../tools/mujoco_bounce_scene.py) 导出同一个 B601-RS 模型、拍面与单颗乒乓球。
 - 浏览器以 50 Hz 执行 [bounce_v10_it7996.npz](../deploy/policies/bounce_v10_it7996.npz) 的原始权重，沿用 demo 的 24 维观测、EMA 目标和关节速度上限。球的观测直接取自 MuJoCo，无需相机标定。
-- 每颗球点击后以零初速度进入 MuJoCo，球与球、球与拍的碰撞均由物理引擎计算。v10 策略每次只观察一颗球，页面优先选取预计最早抵达拍面且在可达范围内的球。
-- `npm run smoke` 对照 Python actor 的输出，并验证单球颠球、多球投放、回合结束和重置。
+- 点击放球后，球以零初速度进入 MuJoCo，球与拍的碰撞由物理引擎计算；场上始终只保留一颗球，再次点击放球时上一颗球会立即消失并在新位置生成。
+- `npm run smoke` 对照 Python actor 的输出，并验证单球替换、颠球回弹、回合结束与重置流程。

@@ -36,45 +36,43 @@ for (const [i, observation] of observations.entries()) {
 }
 
 const simulation = createSimulation(mujoco, model, config, weights);
-const { data, state, balls, release, reset, step, dropCenter } = simulation;
+const { data, state, ball, balls, release, reset, step, dropCenter } = simulation;
 try {
   assert.equal(model.nu, 6);
+  assert.equal(balls.length, 1);
   assert.equal(state.phase, 'ready');
   assert.equal(release(dropCenter[0] + 0.3, dropCenter[1]), false);
   assert.equal(release(), true);
+  assert.equal(state.active, true);
   for (let i = 0; i < 6000; i++) step();
   assert.equal(state.phase, 'bouncing');
   assert.ok(state.seconds > 29.99 && state.hits >= 75);
   assert.ok(state.apex > 0.15 && state.apex < 0.25);
+  assert.ok(state.bestApex >= state.apex);
   console.log(`WASM rollout: ${state.hits} hits in ${state.seconds.toFixed(1)} s, last apex ${(100 * state.apex).toFixed(1)} cm.`);
 
-  reset();
-  for (let i = 0; i < balls.length; i++) assert.equal(release(), true);
-  assert.equal(release(), false);
-  assert.equal(state.balls, 8);
-  const positions = data.qpos;
-  for (const [i, ball] of balls.entries()) {
-    for (const other of balls.slice(i + 1)) {
-      assert.ok(Math.hypot(positions[ball.q] - positions[other.q], positions[ball.q + 1] - positions[other.q + 1])
-        > 2 * config.ballRadius);
-    }
-  }
+  const previousBest = state.bestApex;
+  assert.equal(release(dropCenter[0] + 0.03, dropCenter[1]), true);
+  assert.equal(state.phase, 'falling');
+  assert.equal(state.hits, 0);
+  assert.equal(state.bestApex, previousBest);
+  assert.ok(Math.abs(data.qpos[ball.q] - (dropCenter[0] + 0.03)) < 1e-6);
+
   for (let i = 0; i < 20; i++) step();
-  for (const ball of balls) {
-    assert.ok(data.qvel[ball.v + 2] < -0.5);
-    data.qpos[ball.q + 1] += 0.35;
-  }
+  data.qpos[ball.q + 1] += 0.35;
   step();
   assert.equal(state.phase, 'finished');
-  assert.equal(state.balls, 0);
+  assert.equal(state.active, false);
   assert.equal(release(), true);
   assert.equal(state.phase, 'falling');
   assert.equal(state.hits, 0);
+  assert.ok(state.bestApex !== null);
   reset();
   assert.equal(state.phase, 'ready');
+  assert.equal(state.bestApex, null);
   assert.equal(data.time, 0);
-  assert.ok(balls.every((ball) => !ball.visible));
-  console.log('Actor parity, single-ball bounce, eight simultaneous balls, replay and reset passed.');
+  assert.equal(ball.visible, false);
+  console.log('Actor parity, single-ball replacement, bounce rollout, replay and reset passed.');
 } finally {
   data.delete();
   model.delete();

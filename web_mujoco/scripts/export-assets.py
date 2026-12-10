@@ -3,7 +3,6 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from copy import deepcopy
 import gzip
 import json
 from pathlib import Path
@@ -16,7 +15,6 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 DEST = ROOT / "web_mujoco" / "public" / "demo"
-BALL_COUNT = 8
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "source")]
 
 from mujoco_bounce_scene import build_scene_spec, PHYSICS_DT  # noqa: E402
@@ -51,16 +49,7 @@ def main() -> None:
     scene.compile()
     xml = ET.fromstring(scene.to_xml())
     del xml.find("compiler").attrib["meshdir"]
-    world = xml.find("worldbody")
-    ball = world.find("./body[@name='ball']")
     ball_names = ["ball"]
-    for index in range(1, BALL_COUNT):
-        name = f"ball_{index}"
-        replica = deepcopy(ball)
-        replica.set("name", name)
-        replica.find("geom").set("name", name)
-        world.append(replica)
-        ball_names.append(name)
 
     meshes = {}
     for mesh in xml.findall("./asset/mesh"):
@@ -110,7 +99,7 @@ def main() -> None:
         target.write(json.dumps(config).encode("utf-8"))
     for license_file, name in [("LICENSE", "LICENSE"), ("NOTICE", "NOTICE"), ("hardware/LICENSE", "HARDWARE-LICENSE")]:
         shutil.copyfile(ROOT / license_file, DEST / name)
-    print(f"Exported {actor_file.stem} and the bounce scene ({len(ball_names)} balls).")
+    print(f"Exported {actor_file.stem} and the bounce scene (single ball).")
 
 
 if __name__ == "__main__":
