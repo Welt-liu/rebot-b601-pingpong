@@ -5,6 +5,7 @@ import './style.css';
 const byId = (id) => document.getElementById(id);
 const viewport = byId('viewport');
 const resetBtn = byId('reset');
+const resetLabel = byId('reset-label');
 const dropBtn = byId('drop-btn');
 const dropLabel = byId('drop-label');
 const status = byId('status');
@@ -21,17 +22,142 @@ const bootOverlay = byId('boot-overlay');
 const bootMessage = byId('boot-message');
 const bootBar = byId('boot-bar');
 const errorEl = byId('error');
+const brandSub = byId('brand-sub');
+const langToggle = byId('lang-toggle');
 const helpToggle = byId('help-toggle');
 const helpPopover = byId('help-popover');
 const helpClose = byId('help-close');
 const viewButtons = Array.from(document.querySelectorAll('.view-btn'));
 
-const PHASES = {
-  ready: { code: 'READY', text: '等待放球' },
-  falling: { code: 'DROP', text: '球体下落中' },
-  bouncing: { code: 'LIVE', text: '策略颠球中' },
-  finished: { code: 'DONE', text: '本轮结束 · 可继续放球' },
+const I18N = {
+  zh: {
+    htmlLang: 'zh-CN',
+    title: 'reBot B601-RS · 颠球仿真',
+    brandSub: '颠球仿真沙盒 · PPO v10 · 50 Hz',
+    viewportLabel: '三维仿真视口。点击拍上方圆圈放置单球，按空格或回车在圆心放球，拖拽可旋转视角。',
+    views: { default: '默认', side: '侧视', top: '俯视' },
+    langButton: 'EN',
+    langTitle: 'Switch to English',
+    helpTitle: '操作说明',
+    help: {
+      click: '点击圆圈放置单球（再点会替换当前球）',
+      space: '在圆心快速放置 / 替换单球',
+      drag: '拖拽画面旋转视角 · 滚轮缩放',
+      reset: '重置机械臂与本轮数据',
+      view: '恢复默认视角',
+    },
+    stats: { hits: '击球', apex: '峰值', best: '最高', seconds: '时长' },
+    dropIdle: '放球',
+    dropActive: '重新放球',
+    reset: '重置',
+    hintIdle: '点击拍上方圆圈放置单球 · 空格在圆心放球 · 拖拽旋转视角',
+    hintActive: '点击圆圈或按空格可随时放置新球（旧球自动消失）· R 重置',
+    bootLoading: '正在载入 MuJoCo WASM 与机械臂网格…',
+    bootFail: '启动阶段发生错误，未能初始化仿真环境。',
+    errorText: '请使用支持 WebGL 2 的现代浏览器打开此页面，或刷新页面后重试。',
+    phases: {
+      loading: { code: 'BOOT', text: '正在初始化仿真' },
+      ready: { code: 'READY', text: '等待放球' },
+      falling: { code: 'DROP', text: '球体下落中' },
+      bouncing: { code: 'LIVE', text: '策略颠球中' },
+      finished: { code: 'DONE', text: '本轮结束 · 可继续放球' },
+      error: { code: 'ERR', text: '仿真加载失败' },
+    },
+  },
+  en: {
+    htmlLang: 'en',
+    title: 'reBot B601-RS · Ping-Pong Sandbox',
+    brandSub: 'Bounce Sandbox · PPO v10 · 50 Hz',
+    viewportLabel: '3D simulation viewport. Click the ring above the paddle to drop a ball, press Space or Enter for center, or drag to orbit.',
+    views: { default: 'Default', side: 'Side', top: 'Top' },
+    langButton: '中文',
+    langTitle: '切换为中文',
+    helpTitle: 'Controls',
+    help: {
+      click: 'Click ring to drop a ball (replaces active ball)',
+      space: 'Drop or replace ball at ring center',
+      drag: 'Drag to orbit camera · Scroll to zoom',
+      reset: 'Reset arm and round stats',
+      view: 'Reset camera view',
+    },
+    stats: { hits: 'Hits', apex: 'Apex', best: 'Best', seconds: 'Time' },
+    dropIdle: 'Drop',
+    dropActive: 'Re-drop',
+    reset: 'Reset',
+    hintIdle: 'Click ring above paddle to drop · Space for center · Drag to orbit',
+    hintActive: 'Click ring or press Space anytime to replace ball · R to reset',
+    bootLoading: 'Loading MuJoCo WASM and arm meshes…',
+    bootFail: 'Initialization failed before simulation could start.',
+    errorText: 'Please open this page in a browser with WebGL 2 support, or refresh and try again.',
+    phases: {
+      loading: { code: 'BOOT', text: 'Initializing sim' },
+      ready: { code: 'READY', text: 'Ready to drop' },
+      falling: { code: 'DROP', text: 'Ball falling' },
+      bouncing: { code: 'LIVE', text: 'Policy bouncing' },
+      finished: { code: 'DONE', text: 'Round ended · Drop again' },
+      error: { code: 'ERR', text: 'Failed to load' },
+    },
+  },
 };
+
+function detectLanguage() {
+  const param = new URLSearchParams(window.location.search).get('lang');
+  if (param === 'en' || param === 'zh') return param;
+  try {
+    const saved = localStorage.getItem('rebot_lang');
+    if (saved === 'en' || saved === 'zh') return saved;
+  } catch { /* ignore storage restrictions */ }
+  return 'zh';
+}
+
+let lang = detectLanguage();
+let activePhase = 'loading';
+let activeBall = false;
+
+function applyLanguage() {
+  const t = I18N[lang];
+  document.documentElement.lang = t.htmlLang;
+  document.title = t.title;
+  viewport.setAttribute('aria-label', t.viewportLabel);
+  brandSub.textContent = t.brandSub;
+  for (const button of viewButtons) {
+    button.textContent = t.views[button.dataset.view];
+  }
+  langToggle.textContent = t.langButton;
+  langToggle.title = t.langTitle;
+  langToggle.setAttribute('aria-label', t.langTitle);
+  langToggle.classList.toggle('is-active', lang === 'en');
+  helpToggle.title = t.helpTitle;
+  byId('help-click').textContent = t.help.click;
+  byId('help-space').textContent = t.help.space;
+  byId('help-drag').textContent = t.help.drag;
+  byId('help-reset').textContent = t.help.reset;
+  byId('help-view').textContent = t.help.view;
+  byId('label-hits').textContent = t.stats.hits;
+  byId('label-apex').textContent = t.stats.apex;
+  byId('label-best').textContent = t.stats.best;
+  byId('label-seconds').textContent = t.stats.seconds;
+  resetLabel.textContent = t.reset;
+  dropLabel.textContent = activeBall ? t.dropActive : t.dropIdle;
+  hint.textContent = activeBall ? t.hintActive : t.hintIdle;
+
+  const phaseMeta = t.phases[activePhase];
+  statusCode.textContent = phaseMeta.code;
+  statusText.textContent = phaseMeta.text;
+  if (activePhase === 'loading') bootMessage.textContent = t.bootLoading;
+  if (activePhase === 'error') {
+    bootMessage.textContent = t.bootFail;
+    errorEl.textContent = t.errorText;
+  }
+}
+
+langToggle.addEventListener('click', () => {
+  lang = lang === 'zh' ? 'en' : 'zh';
+  try { localStorage.setItem('rebot_lang', lang); } catch { /* ignore */ }
+  applyLanguage();
+});
+
+applyLanguage();
 
 async function fetchAsset(name, compressed) {
   const url = new URL(`demo/${name}`, document.baseURI);
@@ -43,7 +169,7 @@ async function fetchAsset(name, compressed) {
 }
 
 async function start() {
-  bootMessage.textContent = '正在载入 MuJoCo WASM 与机械臂网格…';
+  bootMessage.textContent = I18N[lang].bootLoading;
   const [{ default: loadMujoco }, { createView }] = await Promise.all([
     import('@mujoco/mujoco'), import('./view.js'),
   ]);
@@ -80,17 +206,18 @@ async function start() {
 
   function updateDisplay() {
     if (status.dataset.phase !== state.phase) {
-      const meta = PHASES[state.phase];
+      activePhase = state.phase;
+      activeBall = ball.active;
+      const t = I18N[lang];
+      const meta = t.phases[state.phase];
       status.dataset.phase = state.phase;
       statusCode.textContent = meta.code;
       statusText.textContent = meta.text;
       resetBtn.disabled = state.phase === 'ready' && state.bestApex === null;
       dropBtn.disabled = false;
-      dropLabel.textContent = ball.active ? '重新放球' : '放球';
+      dropLabel.textContent = ball.active ? t.dropActive : t.dropIdle;
       hint.classList.toggle('is-quiet', ball.active);
-      hint.textContent = ball.active
-        ? '点击圆圈或按空格可随时放置新球（旧球自动消失）· R 重置'
-        : '点击拍上方圆圈放置单球 · 空格在圆心放球 · 拖拽旋转视角';
+      hint.textContent = ball.active ? t.hintActive : t.hintIdle;
     }
     const elapsed = state.seconds.toFixed(1);
     const display = `${state.phase}:${state.hits}:${state.apex}:${state.bestApex}:${elapsed}:${ball.active}`;
@@ -211,11 +338,9 @@ async function start() {
 
 start().catch((failure) => {
   console.error('Bounce simulation initialization failed', failure);
+  activePhase = 'error';
   status.dataset.phase = 'error';
-  statusCode.textContent = 'ERR';
-  statusText.textContent = '仿真加载失败';
-  bootMessage.textContent = '启动阶段发生错误，未能初始化仿真环境。';
+  applyLanguage();
   bootBar.hidden = true;
-  errorEl.textContent = '请使用支持 WebGL 2 的现代浏览器打开此页面，或刷新页面后重试。';
   errorEl.hidden = false;
 });

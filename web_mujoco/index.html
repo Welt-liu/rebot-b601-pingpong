@@ -31,7 +31,7 @@
                   <span>REBOT B601-RS</span>
                   <span class="tag-pill">SINGLE BALL</span>
                 </div>
-                <div class="brand-sub">颠球仿真沙盒 · PPO v10 · 50 Hz</div>
+                <div class="brand-sub" id="brand-sub">颠球仿真沙盒 · PPO v10 · 50 Hz</div>
               </div>
             </div>
 
@@ -52,10 +52,11 @@
               <span id="osd-clock" class="osd-meta">T+00.0s</span>
             </div>
 
-            <div class="view-controls" role="group" aria-label="视角预设">
+            <div class="view-controls" role="group" aria-label="视角预设与语言">
               <button class="comic-btn view-btn is-active" type="button" data-view="default">默认</button>
               <button class="comic-btn view-btn" type="button" data-view="side">侧视</button>
               <button class="comic-btn view-btn" type="button" data-view="top">俯视</button>
+              <button id="lang-toggle" class="comic-btn lang-btn" type="button" aria-label="Switch to English" title="Switch to English">EN</button>
               <button id="help-toggle" class="comic-btn icon-btn" type="button" aria-expanded="false" aria-controls="help-popover" title="操作说明">?</button>
             </div>
           </div>
@@ -67,11 +68,11 @@
             <button id="help-close" class="help-close" type="button" aria-label="关闭说明">×</button>
           </div>
           <ul class="help-list">
-            <li><kbd>CLICK</kbd><span>点击圆圈放置单球（再点会替换当前球）</span></li>
-            <li><kbd>SPACE</kbd><span>在圆心快速放置 / 替换单球</span></li>
-            <li><kbd>DRAG</kbd><span>拖拽画面旋转视角 · 滚轮缩放</span></li>
-            <li><kbd>R</kbd><span>重置机械臂与本轮数据</span></li>
-            <li><kbd>V</kbd><span>恢复默认视角</span></li>
+            <li><kbd>CLICK</kbd><span id="help-click">点击圆圈放置单球（再点会替换当前球）</span></li>
+            <li><kbd>SPACE</kbd><span id="help-space">在圆心快速放置 / 替换单球</span></li>
+            <li><kbd>DRAG</kbd><span id="help-drag">拖拽画面旋转视角 · 滚轮缩放</span></li>
+            <li><kbd>R</kbd><span id="help-reset">重置机械臂与本轮数据</span></li>
+            <li><kbd>V</kbd><span id="help-view">恢复默认视角</span></li>
           </ul>
         </aside>
 
@@ -81,19 +82,19 @@
           <div class="dock">
             <dl class="comic-card telemetry-card" aria-label="颠球统计数据">
               <div class="stat-cell">
-                <dt>击球 <small>HITS</small></dt>
+                <dt><span id="label-hits">击球</span> <small>HITS</small></dt>
                 <dd id="hits">0</dd>
               </div>
               <div class="stat-cell">
-                <dt>峰值 <small>APEX</small></dt>
+                <dt><span id="label-apex">峰值</span> <small>APEX</small></dt>
                 <dd><span id="apex">—</span><span class="unit">cm</span></dd>
               </div>
               <div class="stat-cell">
-                <dt>最高 <small>BEST</small></dt>
+                <dt><span id="label-best">最高</span> <small>BEST</small></dt>
                 <dd><span id="best">—</span><span class="unit">cm</span></dd>
               </div>
               <div class="stat-cell">
-                <dt>时长 <small>TIME</small></dt>
+                <dt><span id="label-seconds">时长</span> <small>TIME</small></dt>
                 <dd><span id="seconds">0.0</span><span class="unit">s</span></dd>
               </div>
             </dl>
@@ -105,7 +106,7 @@
               </button>
               <button id="reset" class="comic-btn secondary-btn" type="button" disabled>
                 <span class="reset-icon" aria-hidden="true"></span>
-                <span>重置</span>
+                <span id="reset-label">重置</span>
               </button>
             </div>
           </div>
