@@ -265,6 +265,8 @@ def main() -> None:
     ap.add_argument("--record-color", choices=["orange", "cyan"], default="orange")
     ap.add_argument("--record-d435", choices=["ir", "color"], default="ir",
                     help="D435i stream for --record: infrared stereo 90 fps (default) or colour 60 fps")
+    ap.add_argument("--record-ir-range", type=int, nargs=2, metavar=("LOW", "HIGH"),
+                    help="explicit gray-level window for an infrared recording")
     ap.add_argument("--light-test", action="store_true",
                     help="at the pose (face levelled): tools/light_test.py -- how well both cameras see the ball under "
                          "each light setup (D435i colour + infrared at several exposures, top camera)")
@@ -277,6 +279,9 @@ def main() -> None:
     ap.add_argument("--level-start", type=float, nargs=2, default=(0.0, 0.0), metavar=("X", "Y"),
                     help="--level-check: start from this tilt (deg vs the kinematic level; + = the +x / +y side lower)")
     a = ap.parse_args()
+    if a.record_ir_range is not None and (a.record <= 0 or a.record_d435 != "ir"
+                                          or not 0 <= a.record_ir_range[0] < a.record_ir_range[1] <= 255):
+        ap.error("--record-ir-range requires --record in infrared mode and 0 <= LOW < HIGH <= 255")
 
     q_goal = np.asarray(TARGETS[a.target], dtype=float)
     if a.target == "return":  # like real/deploy_return.py: the model pose minus the joint leveling offset
@@ -343,9 +348,11 @@ def main() -> None:
                 old_int = signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C goes to the recorder only
                 try:
                     restore = lambda: signal.signal(signal.SIGINT, signal.SIG_DFL)  # noqa: E731
-                    rc = subprocess.run([str(py), str(tools / "two_camera_capture.py"), "--seconds", str(a.record),
-                                         "--color", a.record_color, "--d435", a.record_d435], check=False,
-                                        preexec_fn=restore).returncode
+                    record_cmd = [str(py), str(tools / "two_camera_capture.py"), "--seconds", str(a.record),
+                                  "--color", a.record_color, "--d435", a.record_d435]
+                    if a.record_ir_range is not None:
+                        record_cmd.extend(["--ir-range", *map(str, a.record_ir_range)])
+                    rc = subprocess.run(record_cmd, check=False, preexec_fn=restore).returncode
                     if rc == 0:  # 1 = stopped before recording: nothing new to analyse
                         calibrated = (ROOT / "logs" / "calib" / "cams_to_base.json").exists() and a.record_d435 == "ir"
                         subprocess.run([str(py), str(tools / ("drop_analysis.py" if calibrated else "two_cam_coverage.py"))],

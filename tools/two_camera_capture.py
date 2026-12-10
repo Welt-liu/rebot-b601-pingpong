@@ -164,7 +164,7 @@ def find_both(fin: BallFinder, empty, img):
     return b, bc
 
 
-def locate_ball(empty, img):
+def locate_ball(empty, img, ir_r_range=None):
     """The ball put on the paddle = the roundest changed blob between the two images. Returns its centre, radius
     and a mask of its inner pixels (edges removed: they mix with the background), or None."""
     d = cv2.absdiff(img, empty)
@@ -173,21 +173,32 @@ def locate_ball(empty, img):
         m = (d.max(axis=2) > 30).astype(np.uint8) * 255
         hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
         m &= ((hsv[..., 1] > 50).astype(np.uint8) * 255)  # the ball is coloured; its shadow on the paddle is not
-    else:
+        masks = ((m,),)
+    elif ir_r_range is None:
         m = (d > 15).astype(np.uint8) * 255
-    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+        masks = ((m,),)
+    else:
+        # A shadow beside the ball can merge into its contour in the absolute difference.
+        diff = img.astype(np.int16) - empty
+        masks = ((diff > 35, diff < -35), (diff > 15, diff < -15))
+    r_min, r_max = ir_r_range if ir_r_range is not None else (0, 80)
     best = None
-    for c in cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]:
-        area = cv2.contourArea(c)
-        if area < 30:
-            continue
-        (u, v), r = cv2.minEnclosingCircle(c)
-        fill = area / (np.pi * r * r)
-        if fill < 0.5 or r > 80:
-            continue
-        if best is None or area * fill > best[0]:
-            best = (area * fill, u, v, r, c)
+    for group in masks:
+        for mask in group:
+            m = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+            m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+            for c in cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]:
+                area = cv2.contourArea(c)
+                if area < 30:
+                    continue
+                (u, v), r = cv2.minEnclosingCircle(c)
+                fill = area / (np.pi * r * r)
+                if fill < 0.5 or not r_min <= r <= r_max:
+                    continue
+                if best is None or area * fill > best[0]:
+                    best = (area * fill, u, v, r, c)
+        if best is not None:
+            break
     if best is None:
         return None
     _, u, v, r, c = best
@@ -412,7 +423,7 @@ class Cams:
         self.cap.release()
 
 
-def reference(cam_name: str, empty, img, color: str, r_range):
+def reference(cam_name: str, empty, img, color: str, r_range, ir_range=None):
     """Find the ball (difference to the empty image), tune the colour box (infrared: grey-level window) on its own
     pixels and test it on the empty scene."""
     gray = img is not None and img.ndim == 2
@@ -424,7 +435,7 @@ def reference(cam_name: str, empty, img, color: str, r_range):
 
     if empty is None or img is None:
         return None, default()
-    loc = locate_ball(empty, img)
+    loc = locate_ball(empty, img, ir_r_range=r_range if gray else None)
     if loc is None:
         print(f"  [{cam_name}] 没找到球（两张图之间没有圆形的变化：球在画面里吗？手离开了吗？）→ 用默认{what}范围")
         return {"found": False}, default()
@@ -433,7 +444,12 @@ def reference(cam_name: str, empty, img, color: str, r_range):
     far = dist2 > (3.0 * loc["r"]) ** 2
     if gray:
         ball_px, bg_px = img[loc["sel"] > 0], img[far][::3]
-        boxes = tune_gray(ball_px, bg_px) or tune_gray(ball_px, bg_px, keep_min=0.75)
+        if ir_range is None:
+            boxes = tune_gray(ball_px, bg_px) or tune_gray(ball_px, bg_px, keep_min=0.75)
+        else:
+            lo, hi = ir_range
+            boxes = [{"lo": lo, "hi": hi, "keep": float(np.mean((ball_px >= lo) & (ball_px <= hi))),
+                      "fp": float(np.mean((bg_px >= lo) & (bg_px <= hi)))}]
 
         def make_f(bx):
             return GrayFinder(bx["lo"], bx["hi"], r_ref=loc["r"])
@@ -499,11 +515,15 @@ def main() -> None:
     ap.add_argument("--exposure", type=int, default=0,
                     help="D435i exposure (colour: 0.1 ms units, infrared: microseconds); 0 = automatic")
     ap.add_argument("--gain", type=int, default=0, help="D435i gain; 0 = default (colour 128, infrared 64, raised if dark)")
+    ap.add_argument("--ir-range", type=int, nargs=2, metavar=("LOW", "HIGH"),
+                    help="explicit D435i gray-level window for the reference and recording")
     ap.add_argument("--top-device", type=int, default=None, help="/dev/videoN of the top camera (default: by name)")
     ap.add_argument("--color", choices=["orange", "cyan"], default="orange")
     ap.add_argument("--no-ref", action="store_true", help="skip the empty / ball-on-paddle reference steps")
     a = ap.parse_args()
     ir = a.d435 == "ir"
+    if a.ir_range is not None and (not ir or a.no_ref or not 0 <= a.ir_range[0] < a.ir_range[1] <= 255):
+        ap.error("--ir-range requires infrared reference capture and 0 <= LOW < HIGH <= 255")
     top_dev = a.top_device if a.top_device is not None else find_top_device()
     if top_dev is None:
         print("没找到顶部相机（名字 '5MP USB Camera'）：插好了吗？可以用 --top-device N 或 REBOT_TOP_CAMERA=N 指定 /dev/videoN")
@@ -540,7 +560,7 @@ def main() -> None:
             input("2) 把球【静止】放在拍子中心，手离开画面 → 按回车 ")
             ball_d, ball_dR, ball_t = cams.snapshot()
             for cam, emp, img, rr in (("d435", empties["d435"], ball_d, (4, 25)), ("top", empties["top"], ball_t, (4, 45))):
-                info, finders[cam] = reference(cam, emp, img, a.color, rr)
+                info, finders[cam] = reference(cam, emp, img, a.color, rr, a.ir_range if cam == "d435" else None)
                 summary["ref"][cam] = info
                 if emp is not None:
                     cv2.imwrite(str(out / f"{cam}_empty.jpg"), emp, [cv2.IMWRITE_JPEG_QUALITY, 95])
@@ -548,7 +568,7 @@ def main() -> None:
             if ir and empties["d435R"] is not None:
                 cv2.imwrite(str(out / "d435R_empty.jpg"), empties["d435R"], [cv2.IMWRITE_JPEG_QUALITY, 95])
                 cv2.imwrite(str(out / "d435R_ball.jpg"), ball_dR, [cv2.IMWRITE_JPEG_QUALITY, 95])
-                locR = locate_ball(empties["d435R"], ball_dR)
+                locR = locate_ball(empties["d435R"], ball_dR, ir_r_range=(4, 25))
                 refL = summary["ref"].get("d435") or {}
                 if locR is not None and refL.get("found") and isinstance(finders["d435"], GrayFinder):
                     finder_R = GrayFinder(finders["d435"].g_lo, finders["d435"].g_hi, r_ref=locR["r"])
