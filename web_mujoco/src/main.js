@@ -30,7 +30,7 @@ const langToggle = byId('lang-toggle');
 const helpToggle = byId('help-toggle');
 const helpPopover = byId('help-popover');
 const helpClose = byId('help-close');
-const viewButtons = Array.from(document.querySelectorAll('.view-btn'));
+const viewButtons = Array.from(document.querySelectorAll('.view-btn[data-view]'));
 
 const modeButtons = Array.from(document.querySelectorAll('.mode-btn'));
 const STATS = {
