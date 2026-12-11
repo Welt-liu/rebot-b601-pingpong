@@ -112,12 +112,22 @@ await verifyMode('balance', ({ ball, data, dropCenter, release, state, step }) =
   console.log('Balance: four off-center placements held within 1 cm, and a fallen ball ended the round.');
 });
 
-await verifyMode('rally', ({ ball, data, release, state, step }, config, weights) => {
+await verifyMode('rally', ({ aimCenter, ball, data, release, state, step }, config, weights) => {
   verifyActor(config, weights, [
     0.1, 0, -0.1, 0, 0, 0, 0, 0.2, -0.5, 0, 0, -0.1, 0.81, 0.1, 0.52, -1.4, 0, -2, 1, 0, 0.3, 0, -0.4, 0, 0,
   ]);
-  for (let lob = 0; lob < 4; lob++) {
+  assert.equal(release(aimCenter[0], aimCenter[1] + 1), false);
+  assert.equal(state.phase, 'ready');
+  for (const point of [[0.70, 0.39], [0.72, -0.18]]) {
+    assert.equal(release(...point), true);
+    for (let i = 0; i < 130; i++) step();
+    const ballPosition = data.qpos.subarray(ball.q, ball.q + 3);
+    const remaining = Math.hypot(ballPosition[0] - point[0], ballPosition[1] - point[1], ballPosition[2] - aimCenter[2]);
+    assert.ok(remaining < 0.012, `Aimed lob missed point by ${remaining.toFixed(3)} m`);
+  }
+  for (const launchX of [1.2, 1.15, 1.28, 1.19]) {
     assert.equal(release(), true);
+    assert.equal(data.qpos[ball.q], launchX);
     assert.equal(state.phase, 'incoming');
     for (let i = 0; i < 600 && state.active; i++) step();
     assert.equal(state.phase, 'finished');
@@ -132,5 +142,5 @@ await verifyMode('rally', ({ ball, data, release, state, step }, config, weights
   assert.equal(state.result, 'missed');
   assert.equal(state.hits, 0);
   assert.equal(state.score, 0);
-  console.log('Rally: Python actor parity, four scored returns, and a missed-lob outcome passed.');
+  console.log('Rally: actor parity, aimed lobs, four default returns and a missed-lob outcome passed.');
 });

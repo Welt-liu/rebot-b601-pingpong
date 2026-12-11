@@ -1,5 +1,7 @@
 const SKIP_MARGIN = 0.15;
 const GRAVITY = 9.81;
+const AIM_CENTER = [0.62, 0.10, 0.36];
+const AIM_RADIUS = 0.42;
 const LOBS = [
   // Launch x, y, z, followed by the desired arrival y, z and flight time.
   [1.20, 0.05, 0.48, 0.09, 0.36, 0.65],
@@ -59,15 +61,16 @@ export function createRally({ mujoco, model, data, config, ball, ballBody, paddl
   let stopped = false;
   let previousBall = [0, 0, 0];
 
-  function serve(moveBall) {
-    const [x, y, z, aimY, aimZ, duration] = LOBS[nextLob];
-    nextLob = (nextLob + 1) % LOBS.length;
+  function serve(moveBall, point) {
+    const [x, y, z, aimY, aimZ, duration] = LOBS[point ? 0 : nextLob];
+    if (!point) nextLob = (nextLob + 1) % LOBS.length;
     const origin = [x, y, z];
+    const aim = point ? [...point, AIM_CENTER[2]] : [0.46, aimY, aimZ];
     target.set([x, y, config.targetHeight]);
     previousBall = origin;
     startTime = data.time;
     moveBall(...origin);
-    data.qvel.set(lobVelocity(origin, [0.46, aimY, aimZ], duration, drag, flightGravity), ball.v);
+    data.qvel.set(lobVelocity(origin, aim, duration, drag, flightGravity), ball.v);
   }
 
   function applyAir() {
@@ -185,6 +188,8 @@ export function createRally({ mujoco, model, data, config, ball, ballBody, paddl
 
   return {
     applyAir,
+    aimCenter: AIM_CENTER,
+    aimRadius: AIM_RADIUS,
     command,
     serve,
     target,

@@ -240,12 +240,12 @@ function createDemoObjects(container, camera, model, simulation, config) {
   ballMesh.matrixAutoUpdate = false;
   root.add(ballMesh);
 
-  // Stylized target drop zone above paddle
-  const { dropCenter, dropRadius } = simulation;
+  // Horizontal drop zone, or an upright return target and a separate serve area.
+  const { aimCenter, aimRadius, releasePoint } = simulation;
   const zone = new THREE.Group();
-  zone.position.set(...(rally ? simulation.rallyTarget : dropCenter));
+  zone.position.set(...(rally ? simulation.rallyTarget : aimCenter));
   if (rally) zone.rotation.y = Math.PI / 2;
-  const radius = rally ? 0.09 : dropRadius;
+  const radius = rally ? 0.09 : aimRadius;
   root.add(zone);
 
   const discMat = new THREE.MeshBasicMaterial({
@@ -272,6 +272,17 @@ function createDemoObjects(container, camera, model, simulation, config) {
   }
   zone.add(disc, ring, ticks);
 
+  const aimZone = rally ? new THREE.Group() : zone;
+  if (rally) {
+    aimZone.position.set(...aimCenter);
+    const outline = new THREE.Mesh(
+      new THREE.RingGeometry(aimRadius - 0.002, aimRadius, 96),
+      new THREE.MeshBasicMaterial({ color: 0x181a1b, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    aimZone.add(outline);
+    root.add(aimZone);
+  }
+
   const held = new THREE.Mesh(sphere, new THREE.MeshStandardMaterial({
     color: 0xff7c43, transparent: true, opacity: 0.62, roughness: 0.4, depthWrite: false,
   }));
@@ -294,28 +305,26 @@ function createDemoObjects(container, camera, model, simulation, config) {
 
   const previewGroup = new THREE.Group();
   previewGroup.add(held, guideLine, landingRing);
-  guideLine.visible = !balance;
+  guideLine.visible = !balance && !rally;
   landingRing.visible = !balance;
-  zone.add(previewGroup);
+  aimZone.add(previewGroup);
 
   const ray = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const hit = new THREE.Vector3();
-  const dropPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -dropCenter[2]);
+  const aimPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -aimCenter[2]);
   let aim = null;
 
   function aimAt(clientX, clientY) {
-    if (rally) return null;
     const rect = container.getBoundingClientRect();
     pointer.set(2 * (clientX - rect.left) / rect.width - 1, 1 - 2 * (clientY - rect.top) / rect.height);
     ray.setFromCamera(pointer, camera);
-    if (!ray.ray.intersectPlane(dropPlane, hit)) return null;
-    if (Math.hypot(hit.x - dropCenter[0], hit.y - dropCenter[1]) > dropRadius) return null;
-    return [hit.x, hit.y];
+    if (!ray.ray.intersectPlane(aimPlane, hit)) return null;
+    return releasePoint(hit.x, hit.y);
   }
 
   function update() {
-    const { data, ball, state, releasePoint } = simulation;
+    const { data, ball, state } = simulation;
     const positions = data.geom_xpos;
     const matrices = data.geom_xmat;
     for (const { id, mesh } of arm) updateMatrix(mesh, positions, matrices, id);
@@ -325,15 +334,14 @@ function createDemoObjects(container, camera, model, simulation, config) {
     if (rally) zone.position.set(...simulation.rallyTarget);
     if (balance) zone.visible = !ball.active || Boolean(aim);
 
-    const available = aim && releasePoint(...aim);
-    const showCenterPreview = !aim && state.phase === 'ready';
-    previewGroup.visible = !rally && (Boolean(available) || showCenterPreview);
+    const showCenterPreview = !rally && !aim && state.phase === 'ready';
+    previewGroup.visible = Boolean(aim) || showCenterPreview;
     previewGroup.position.set(
-      available ? available[0] - dropCenter[0] : 0,
-      available ? available[1] - dropCenter[1] : 0,
+      aim ? aim[0] - aimCenter[0] : 0,
+      aim ? aim[1] - aimCenter[1] : 0,
       0,
     );
-    container.dataset.aim = available ? 'ready' : aim ? 'busy' : '';
+    container.dataset.aim = aim ? 'ready' : '';
   }
 
   return {

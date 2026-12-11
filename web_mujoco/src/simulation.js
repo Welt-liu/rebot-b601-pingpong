@@ -135,6 +135,8 @@ export function createSimulation(mujoco, model, config, weights, mode = 'bounce'
   const center = data.xpos;
   const dropHeight = center[paddle + 2] + config.ballRadius + (config.dropHeight ?? 0);
   dropCenter.set([center[paddle], center[paddle + 1], dropHeight]);
+  const aimCenter = rally?.aimCenter ?? dropCenter;
+  const aimRadius = rally?.aimRadius ?? dropRadius;
 
   function reset(preserveBest = false) {
     const previousBest = preserveBest ? state.bestApex : null;
@@ -168,13 +170,13 @@ export function createSimulation(mujoco, model, config, weights, mode = 'bounce'
   }
 
   function releasePoint(x, y) {
-    if (rally || Math.hypot(x - dropCenter[0], y - dropCenter[1]) > dropRadius) return null;
-    return [x, y];
+    return Math.hypot(x - aimCenter[0], y - aimCenter[1]) <= aimRadius ? [x, y] : null;
   }
 
-  function release(x = dropCenter[0], y = dropCenter[1]) {
-    const point = rally ? null : releasePoint(x, y);
-    if (!rally && !point) return false;
+  function release(x, y) {
+    const defaultServe = rally && x === undefined && y === undefined;
+    const point = defaultServe ? null : releasePoint(x ?? aimCenter[0], y ?? aimCenter[1]);
+    if (!defaultServe && !point) return false;
     if (state.phase !== 'ready') reset(true);
     startTime = data.time;
     state.phase = balance ? 'balancing' : rally ? 'incoming' : 'falling';
@@ -190,12 +192,13 @@ export function createSimulation(mujoco, model, config, weights, mode = 'bounce'
       recycleAt: 0,
     });
     if (rally) {
-      rally.serve(moveBall);
+      rally.serve(moveBall, point);
     } else {
+      const [px, py] = point;
       const r = paddleBody * 9;
       const matrix = data.xmat;
       const z = balance
-        ? dropHeight - (matrix[r + 2] * (x - dropCenter[0]) + matrix[r + 5] * (y - dropCenter[1])) / matrix[r + 8]
+        ? dropHeight - (matrix[r + 2] * (px - dropCenter[0]) + matrix[r + 5] * (py - dropCenter[1])) / matrix[r + 8]
         : dropHeight;
       moveBall(...point, z);
     }
@@ -313,7 +316,8 @@ export function createSimulation(mujoco, model, config, weights, mode = 'bounce'
     ball,
     balls,
     dropCenter,
-    dropRadius,
+    aimCenter,
+    aimRadius,
     mode,
     rallyTarget: rally?.target,
     state,

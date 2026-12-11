@@ -140,13 +140,13 @@ const MODE_TEXT = {
     },
     rally: {
       brandSub: '乒乓球对打 · PPO v4 · 50 Hz',
-      viewportLabel: '三维仿真视口。按空格或回车发出高抛球，拖拽可旋转视角。',
-      help: { click: '点击「发球」发出高抛球', space: '发球或替换当前来球' },
+      viewportLabel: '三维仿真视口。点击拍面高度的瞄准区向该处发球，按空格或回车发默认球，拖拽可旋转视角。',
+      help: { click: '在拍面高度的圆圈内瞄准，点击发球', space: '按空格或点击「发球」使用默认来球' },
       stats: ['击球', '回球得分', '目标误差'],
       dropIdle: '发球',
       dropActive: '重新发球',
-      hintIdle: '点击发球或按空格 · 橙色圆圈是回球目标',
-      hintActive: '橙色圆圈是回球目标 · 空格再发一球',
+      hintIdle: '移动鼠标瞄准 · 点击发球 · 空格发默认球',
+      hintActive: '点击瞄准区可重新发球 · 橙色圆圈是回球目标',
       phases: {
         ready: { code: 'READY', text: '等待发球' },
         incoming: { code: 'LOB', text: '高抛球飞来' },
@@ -173,13 +173,13 @@ const MODE_TEXT = {
     },
     rally: {
       brandSub: 'Table Tennis Rally · PPO v4 · 50 Hz',
-      viewportLabel: '3D simulation viewport. Press Space or Enter to serve a lob, or drag to orbit.',
-      help: { click: 'Click Serve to send a lob toward the robot', space: 'Serve or replace the current ball' },
+      viewportLabel: '3D simulation viewport. Click within the aiming area to serve there, press Space or Enter for a default lob, or drag to orbit.',
+      help: { click: 'Aim inside the horizontal ring, then click to serve there', space: 'Press Space or click Serve for a default lob' },
       stats: ['Hits', 'Return Score', 'Target Error'],
       dropIdle: 'Serve',
       dropActive: 'Re-serve',
-      hintIdle: 'Click Serve or press Space · The orange ring is the return target',
-      hintActive: 'The orange ring is the return target · Space to serve again',
+      hintIdle: 'Move to aim · Click to serve · Space for a default lob',
+      hintActive: 'Click the aiming area to serve again · The orange ring is the return target',
       phases: {
         ready: { code: 'READY', text: 'Ready to serve' },
         incoming: { code: 'LOB', text: 'Incoming lob' },
@@ -299,6 +299,7 @@ async function start() {
   let remaining = 0;
   let dirty = true;
   let pointerDownAt = null;
+  let draggedViewport = false;
   let fpsFrames = 0;
   let fpsStamp = performance.now();
 
@@ -423,15 +424,23 @@ async function start() {
 
   viewport.addEventListener('pointerdown', (event) => {
     pointerDownAt = [event.clientX, event.clientY];
+    draggedViewport = false;
   });
 
   viewport.addEventListener('pointermove', (event) => {
-    if (event.pointerType !== 'touch') setAim(view.aimAt(event.clientX, event.clientY));
+    if (pointerDownAt && Math.hypot(event.clientX - pointerDownAt[0], event.clientY - pointerDownAt[1]) > 5) {
+      pointerDownAt = null;
+      draggedViewport = true;
+    }
+    if (event.pointerType !== 'touch') {
+      setAim(draggedViewport && event.buttons ? null : view.aimAt(event.clientX, event.clientY));
+    }
   });
 
   viewport.addEventListener('pointerleave', () => setAim(null));
 
   viewport.addEventListener('click', (event) => {
+    if (draggedViewport) return;
     if (pointerDownAt) {
       const moved = Math.hypot(event.clientX - pointerDownAt[0], event.clientY - pointerDownAt[1]);
       pointerDownAt = null;
