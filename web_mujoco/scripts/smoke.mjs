@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import loadMujoco from '@mujoco/mujoco';
 import { createActor } from '../src/actor.js';
+import { createDuel } from '../src/duel.js';
 import { loadDemo } from '../src/assets.js';
 import { createSimulation } from '../src/simulation.js';
 
@@ -144,3 +145,31 @@ await verifyMode('rally', ({ aimCenter, ball, data, release, state, step }, conf
   assert.equal(state.score, 0);
   console.log('Rally: actor parity, aimed lobs, four default returns and a missed-lob outcome passed.');
 });
+
+const duelAssets = await loadDemo(mujoco, readAsset, 'duel');
+const duel = createDuel(mujoco, duelAssets.model, duelAssets.config, duelAssets.weights);
+try {
+  assert.equal(duelAssets.model.nu, 12);
+  for (const opening of [0, 1]) {
+    duel.release();
+    assert.equal(duel.state.receiver, opening);
+    const exchanges = [];
+    for (let i = 0; i < 2_400 && duel.state.phase !== 'finished'; i++) {
+      const before = duel.state.hits[0] + duel.state.hits[1];
+      const receiver = duel.state.receiver;
+      duel.step();
+      if (duel.state.hits[0] + duel.state.hits[1] > before) exchanges.push(receiver);
+    }
+    assert.equal(duel.state.phase, 'finished');
+    assert.ok(exchanges.length >= 3, `Only ${exchanges.length} hits when opening toward arm ${opening}`);
+    assert.ok(exchanges.every((receiver, i) => receiver === (opening + i) % 2));
+    console.log(`Duel opening toward arm ${opening === 0 ? 'A' : 'B'}: ${duel.state.hits.join(' / ')} hits in ${duel.state.seconds.toFixed(2)} s.`);
+  }
+  duel.reset();
+  assert.equal(duel.state.phase, 'ready');
+  assert.deepEqual(duel.state.hits, [0, 0]);
+  assert.equal(duel.ball.visible, false);
+} finally {
+  duel.dispose();
+  duelAssets.model.delete();
+}

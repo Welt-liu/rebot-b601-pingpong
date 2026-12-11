@@ -289,6 +289,29 @@ button {
 
 .mode-controls {
   flex-basis: 100%;
+  flex-wrap: wrap;
+}
+
+.player-dot {
+  display: inline-block;
+  width: 0.62rem;
+  height: 0.62rem;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  vertical-align: baseline;
+}
+
+.player-a {
+  background: #b9d51e;
+}
+
+.player-b {
+  background: #389cde;
+}
+
+.page-link {
+  color: var(--ink);
+  text-decoration: none;
 }
 
 .comic-btn {

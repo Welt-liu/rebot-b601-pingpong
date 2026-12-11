@@ -27,7 +27,7 @@ function flightStep(p, v, dt, drag, gravity) {
   }
 }
 
-function lobVelocity(origin, aim, duration, drag, gravity) {
+export function lobVelocity(origin, aim, duration, drag, gravity) {
   const velocity = aim.map((value, i) => (value - origin[i]) / duration);
   velocity[2] += 0.5 * gravity * duration;
   const steps = Math.ceil(duration / 0.002);
@@ -40,7 +40,22 @@ function lobVelocity(origin, aim, duration, drag, gravity) {
   return velocity;
 }
 
-export function createRally({ mujoco, model, data, config, ball, ballBody, paddleBody, qpos, qvel, goal, drive, state, actor }) {
+export function applyBallAir(model, data, config, ball, ballBody) {
+  const velocity = data.qvel.subarray(ball.v, ball.v + 3);
+  const acceleration = -config.drag * Math.hypot(...velocity);
+  const force = data.xfrc_applied;
+  const mass = model.body_mass[ballBody];
+  for (let i = 0; i < 3; i++) {
+    force[ballBody * 6 + i] = mass * (acceleration * velocity[i] + (i === 2 ? GRAVITY - config.flightGravity : 0));
+  }
+}
+
+const identity = (p) => p;
+
+export function createRally({
+  mujoco, model, data, config, ball, ballBody, paddleBody, qpos, qvel, goal, drive, state, actor,
+  localPoint = identity, localVector = identity,
+}) {
   const scratch = new mujoco.MjData(model);
   const { home, alpha, limits, drag, flightGravity, hitZone, motionZone, motionStop, ballOffset } = config;
   const joints = qpos.length;
@@ -48,7 +63,6 @@ export function createRally({ mujoco, model, data, config, ball, ballBody, paddl
   const previousRaw = new Float32Array(joints);
   const target = Float64Array.from(config.target);
   const candidate = goal.slice();
-  const forceIndex = ballBody * 6;
   const paddle = paddleBody * 3;
   const rotation = paddleBody * 9;
   let nextLob = 0;
@@ -73,17 +87,6 @@ export function createRally({ mujoco, model, data, config, ball, ballBody, paddl
     data.qvel.set(lobVelocity(origin, aim, duration, drag, flightGravity), ball.v);
   }
 
-  function applyAir() {
-    if (!ball.visible) return;
-    const velocity = data.qvel.subarray(ball.v, ball.v + 3);
-    const acceleration = -drag * Math.hypot(...velocity);
-    const force = data.xfrc_applied;
-    const mass = model.body_mass[ballBody];
-    for (let i = 0; i < 3; i++) {
-      force[forceIndex + i] = mass * (acceleration * velocity[i] + (i === 2 ? GRAVITY - flightGravity : 0));
-    }
-  }
-
   function nearHitZone(position, velocity) {
     const p = Array.from(position);
     const v = Array.from(velocity);
@@ -103,9 +106,9 @@ export function createRally({ mujoco, model, data, config, ball, ballBody, paddl
     if (stopped || skipped) return;
     const positions = data.qpos;
     const velocities = data.qvel;
-    const p = positions.subarray(ball.q, ball.q + 3);
-    const v = velocities.subarray(ball.v, ball.v + 3);
-    const face = data.xpos.subarray(paddle, paddle + 3);
+    const p = localPoint(positions.subarray(ball.q, ball.q + 3));
+    const v = localVector(velocities.subarray(ball.v, ball.v + 3));
+    const face = localPoint(data.xpos.subarray(paddle, paddle + 3));
     if (swingTime === null) {
       // Use noiseless simulator state after the lob reaches the shared tracking corridor.
       tracked = p[0] < 1.10 && p[2] < 1.15 && v[0] < -0.3 && Math.hypot(...v) < 6 ? tracked + 1 : 0;
@@ -153,19 +156,23 @@ export function createRally({ mujoco, model, data, config, ball, ballBody, paddl
       scratchPositions[address] = candidate[i];
     });
     mujoco.mj_kinematics(model, scratch);
-    if (sectorDistance(...scratch.xpos.subarray(paddle, paddle + 3), motionZone) === 0) goal.set(candidate);
+    if (sectorDistance(...localPoint(scratch.xpos.subarray(paddle, paddle + 3)), motionZone) === 0) goal.set(candidate);
     previousRaw.set(raw);
+  }
+
+  function recordTouch() {
+    if (!ball.paddleContact || touchTime !== null) return false;
+    const r = data.xmat;
+    const v = data.qvel;
+    const normalSpeed = r[rotation + 2] * v[ball.v] + r[rotation + 5] * v[ball.v + 1] + r[rotation + 8] * v[ball.v + 2];
+    if (normalSpeed <= 0.2) return false;
+    touchTime = data.time;
+    return true;
   }
 
   function update() {
     const p = data.qpos.subarray(ball.q, ball.q + 3);
-    const r = data.xmat;
-    const v = data.qvel;
-    const normalSpeed = r[rotation + 2] * v[ball.v] + r[rotation + 5] * v[ball.v + 1] + r[rotation + 8] * v[ball.v + 2];
-    if (ball.paddleContact && normalSpeed > 0.2 && touchTime === null) {
-      touchTime = data.time;
-      state.hits = 1;
-    }
+    if (recordTouch()) state.hits = 1;
     if (touchTime !== null && previousBall[0] < target[0] && p[0] >= target[0]) {
       const t = (target[0] - previousBall[0]) / (p[0] - previousBall[0]);
       const y = previousBall[1] + t * (p[1] - previousBall[1]);
@@ -186,8 +193,22 @@ export function createRally({ mujoco, model, data, config, ball, ballBody, paddl
     return false;
   }
 
+  function resetStroke() {
+    previousRaw.fill(0);
+    swingTime = null;
+    touchTime = null;
+    lagFrames = 0;
+    tracked = 0;
+    skipped = false;
+    stopped = false;
+  }
+
   return {
-    applyAir,
+    applyAir() {
+      if (ball.visible) applyBallAir(model, data, config, ball, ballBody);
+    },
+    recordTouch,
+    resetStroke,
     aimCenter: AIM_CENTER,
     aimRadius: AIM_RADIUS,
     command,
@@ -195,13 +216,7 @@ export function createRally({ mujoco, model, data, config, ball, ballBody, paddl
     target,
     update,
     reset(preserveSequence) {
-      previousRaw.fill(0);
-      swingTime = null;
-      touchTime = null;
-      lagFrames = 0;
-      tracked = 0;
-      skipped = false;
-      stopped = false;
+      resetStroke();
       if (!preserveSequence) {
         nextLob = 0;
         target.set(config.target);

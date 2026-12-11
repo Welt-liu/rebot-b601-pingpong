@@ -1,9 +1,17 @@
+export async function fetchAsset(name, compressed) {
+  const url = new URL(`demo/${name}`, document.baseURI);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${name} (HTTP ${response.status})`);
+  if (!compressed) return response.arrayBuffer();
+  return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+
 export async function loadDemo(mujoco, read, mode = 'bounce', beforeCompile) {
   const metadata = await read('config.json');
   const config = JSON.parse(new TextDecoder().decode(metadata))[mode];
   if (!config) throw new Error(`Unknown demo mode: ${mode}`);
   const [xml, actor] = await Promise.all([
-    read(`${config.scene}.xml`), config.policy ? read(`${mode}.bin`) : null,
+    read(`${config.scene}.xml`), config.policy ? read(`${config.actor ?? mode}.bin`) : null,
   ]);
   const { FS } = mujoco;
   const directory = '/demo';

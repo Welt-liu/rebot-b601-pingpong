@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ede8dc" />
+    <meta name="description" content="两台 reBot B601-RS 使用 PPO v4 策略在同一个 MuJoCo WASM 场景中对打。" />
+    <link rel="icon" href="data:," />
+    <title>reBot B601-RS · 双机对打</title>
+  </head>
+  <body>
+    <main class="sandbox" aria-label="reBot B601-RS">
+      <div id="viewport" class="viewport" tabindex="0" aria-label="三维仿真视口。拖拽旋转视角，滚轮缩放。"></div>
+
+      <div class="hud">
+        <header class="hud-top">
+          <div class="hud-top-left">
+            <div class="comic-card brand-card">
+              <div class="brand-badge" aria-hidden="true"><span class="paddle-dot"></span></div>
+              <div class="brand-copy">
+                <div class="brand-title">
+                  <span>REBOT B601-RS</span>
+                  <span id="mode-title" class="tag-pill">双机对打</span>
+                </div>
+                <div id="brand-sub" class="brand-sub">双机对打 · PPO v4 · 50 Hz</div>
+              </div>
+            </div>
+            <div id="status" class="comic-card osd-status" data-phase="loading" role="status" aria-live="polite">
+              <span class="osd-dot" aria-hidden="true"></span>
+              <span id="status-code" class="osd-code">BOOT</span>
+              <span id="status-text" class="osd-text">正在初始化仿真</span>
+            </div>
+            <div class="mode-controls">
+              <a id="sandbox-link" class="comic-btn view-btn page-link" href="./">返回单机沙盒</a>
+            </div>
+          </div>
+
+          <div class="hud-top-right">
+            <div id="view-controls" class="view-controls" role="group" aria-label="视角预设与语言">
+              <button class="comic-btn view-btn is-active" type="button" data-view="default" aria-pressed="true">默认</button>
+              <button class="comic-btn view-btn" type="button" data-view="side" aria-pressed="false">侧视</button>
+              <button class="comic-btn view-btn" type="button" data-view="top" aria-pressed="false">俯视</button>
+              <button id="lang-toggle" class="comic-btn lang-btn" type="button" aria-label="Switch to English">EN</button>
+            </div>
+          </div>
+        </header>
+
+        <footer class="hud-bottom">
+          <div id="hint" class="hint-pill">按空格开球 · 拖拽旋转视角</div>
+          <div class="dock">
+            <dl id="telemetry" class="comic-card telemetry-card" aria-label="本轮数据">
+              <div class="stat-cell">
+                <dt><span class="player-dot player-a" aria-hidden="true"></span><span id="label-a">A 机击球</span></dt>
+                <dd id="hits-a">0</dd>
+              </div>
+              <div class="stat-cell">
+                <dt><span class="player-dot player-b" aria-hidden="true"></span><span id="label-b">B 机击球</span></dt>
+                <dd id="hits-b">0</dd>
+              </div>
+              <div class="stat-cell">
+                <dt id="label-total">总拍数</dt>
+                <dd id="hits-total">0</dd>
+              </div>
+              <div class="stat-cell">
+                <dt id="label-time">时长</dt>
+                <dd><span id="seconds">0.0</span><span class="unit">s</span></dd>
+              </div>
+            </dl>
+
+            <div class="action-group">
+              <button id="serve" class="comic-btn primary-btn" type="button" disabled>
+                <span class="ball-glyph" aria-hidden="true"></span><span id="serve-label">开球</span>
+              </button>
+              <button id="reset" class="comic-btn secondary-btn" type="button" disabled>
+                <span class="reset-icon" aria-hidden="true"></span><span id="reset-label">重置</span>
+              </button>
+            </div>
+          </div>
+        </footer>
+      </div>
+
+      <div id="boot-overlay" class="boot-overlay" role="dialog" aria-modal="false" aria-label="仿真启动画面">
+        <div class="comic-card boot-card">
+          <div class="bios-header"><span>REBOT BIOS // MUJOCO WASM</span></div>
+          <div class="boot-body">
+            <h1>REBOT B601-RS<br /><span>ROBOT VS ROBOT</span></h1>
+            <p id="boot-message" class="boot-message">正在载入两台机械臂和 MuJoCo WASM…</p>
+            <div id="boot-bar" class="boot-bar" aria-hidden="true"><span></span></div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script type="module" src="/src/duel-page.js"></script>
+  </body>
+</html>

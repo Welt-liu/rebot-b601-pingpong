@@ -1,4 +1,4 @@
-import { loadDemo } from './assets.js';
+import { fetchAsset, loadDemo } from './assets.js';
 import { createSimulation } from './simulation.js';
 import './style.css';
 
@@ -213,6 +213,8 @@ function applyLanguage() {
   const mode = MODE_TEXT[lang][activeMode] ?? t;
   document.documentElement.lang = t.htmlLang;
   document.title = t.title;
+  byId('duel-link').textContent = lang === 'zh' ? '双机对打' : 'Robot vs Robot';
+  byId('duel-link').href = `./duel.html?lang=${lang}`;
   viewport.setAttribute('aria-label', mode.viewportLabel);
   brandSub.textContent = mode.brandSub;
   for (const button of viewButtons) {
@@ -272,15 +274,6 @@ langToggle.addEventListener('click', () => {
 });
 
 applyLanguage();
-
-async function fetchAsset(name, compressed) {
-  const url = new URL(`demo/${name}`, document.baseURI);
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${name} (HTTP ${response.status})`);
-  if (!compressed) return response.arrayBuffer();
-  const inflated = response.body.pipeThrough(new DecompressionStream('gzip'));
-  return new Response(inflated).arrayBuffer();
-}
 
 async function start() {
   bootMessage.textContent = I18N[lang].bootLoading;

@@ -14,6 +14,14 @@ const RALLY_PRESETS = {
   top: { pos: [0.62, -0.22, 2.42], target: [0.62, 0.03, 0.42] },
 };
 
+function duelPresets(middle) {
+  return {
+    default: { pos: [middle + 0.6, -2.95, 1.45], target: [middle, 0.1, 0.43] },
+    side: { pos: [middle, -3.1, 0.85], target: [middle, 0.1, 0.43] },
+    top: { pos: [middle, -0.18, 3.12], target: [middle, 0.1, 0.28] },
+  };
+}
+
 function geometryFromModel(model, mesh) {
   const start = model.mesh_vertadr[mesh] * 3;
   const length = model.mesh_vertnum[mesh] * 3;
@@ -73,6 +81,7 @@ export function createView(container) {
 
   let demo = null;
   let presets = PRESETS;
+  let minHorizontalFov = 30;
   let cameraTransition = null;
   let cameraDirty = true;
 
@@ -106,7 +115,7 @@ export function createView(container) {
   Object.assign(key.shadow.camera, { left: -0.95, right: 0.95, top: 0.95, bottom: -0.95, near: 0.1, far: 5 });
   key.shadow.normalBias = 0.002;
   key.shadow.bias = -0.0002;
-  scene.add(key);
+  scene.add(key, key.target);
 
   const rim = new THREE.DirectionalLight(0xd9ebff, 1.05);
   rim.position.set(-0.4, 1.6, 1.05);
@@ -176,18 +185,37 @@ export function createView(container) {
     }
     demo = next;
     scene.add(demo.root);
-    presets = simulation.mode === 'rally' ? RALLY_PRESETS : PRESETS;
+    const duel = simulation.mode === 'duel';
+    const middle = duel ? config.opponentBase[0] * 0.5 : 0.22;
+    stagePad.position.x = middle;
+    stageOutline.position.x = middle;
+    const width = duel ? (middle + 0.34) / 0.62 : 1;
+    stagePad.scale.x = width;
+    stageOutline.scale.x = width;
+    key.target.position.x = duel ? middle : 0;
+    key.position.x = key.target.position.x + 0.35;
+    const shadowSize = duel ? 1.65 : 0.95;
+    Object.assign(key.shadow.camera, { left: -shadowSize, right: shadowSize, top: shadowSize, bottom: -shadowSize });
+    key.shadow.camera.updateProjectionMatrix();
+    presets = duel ? duelPresets(middle) : simulation.mode === 'rally' ? RALLY_PRESETS : PRESETS;
+    minHorizontalFov = duel ? 52 : 30;
+    fitCamera();
     cameraTransition = null;
     snapCamera(preset);
+  }
+
+  function fitCamera() {
+    const halfWidth = THREE.MathUtils.degToRad(minHorizontalFov / 2);
+    const portraitFov = 2 * Math.atan(Math.tan(halfWidth) / camera.aspect);
+    camera.fov = Math.max(34, THREE.MathUtils.radToDeg(portraitFov));
+    camera.updateProjectionMatrix();
   }
 
   function resize() {
     const { clientWidth: width, clientHeight: height } = container;
     if (!width || !height) return;
     camera.aspect = width / height;
-    const portraitFov = 2 * Math.atan(Math.tan(Math.PI / 12) / camera.aspect);
-    camera.fov = Math.max(34, THREE.MathUtils.radToDeg(portraitFov));
-    camera.updateProjectionMatrix();
+    fitCamera();
     renderer.setSize(width, height, false);
     cameraDirty = true;
     render();
@@ -213,6 +241,7 @@ function createDemoObjects(container, camera, model, simulation, config) {
   const balance = simulation.mode === 'balance';
   // Robot meshes
   const arm = [];
+  const geometries = new Map();
   for (let id = 0; id < model.ngeom; id++) {
     // The URDF imports visible CAD parts in group 1 and collision meshes in group 0.
     const meshId = model.geom_dataid[id];
@@ -223,7 +252,8 @@ function createDemoObjects(container, camera, model, simulation, config) {
       metalness: r > 0.65 && b > 0.65 ? 0.56 : 0.12,
       roughness: 0.42,
     });
-    const mesh = new THREE.Mesh(geometryFromModel(model, meshId), material);
+    if (!geometries.has(meshId)) geometries.set(meshId, geometryFromModel(model, meshId));
+    const mesh = new THREE.Mesh(geometries.get(meshId), material);
     mesh.matrixAutoUpdate = false;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -239,6 +269,28 @@ function createDemoObjects(container, camera, model, simulation, config) {
   ballMesh.receiveShadow = true;
   ballMesh.matrixAutoUpdate = false;
   root.add(ballMesh);
+
+  function updateObjects() {
+    const { data, ball } = simulation;
+    const positions = data.geom_xpos;
+    const matrices = data.geom_xmat;
+    for (const { id, mesh } of arm) updateMatrix(mesh, positions, matrices, id);
+    ballMesh.visible = ball.visible;
+    if (ball.visible) updateMatrix(ballMesh, positions, matrices, ball.geom);
+  }
+
+  function dispose() {
+    const meshes = new Set();
+    const materials = new Set();
+    root.traverse(({ geometry, material }) => {
+      if (geometry) meshes.add(geometry);
+      if (material) materials.add(material);
+    });
+    meshes.forEach((geometry) => geometry.dispose());
+    materials.forEach((material) => material.dispose());
+  }
+
+  if (simulation.mode === 'duel') return { root, update: updateObjects, dispose };
 
   // Horizontal drop zone, or an upright return target and a separate serve area.
   const { aimCenter, aimRadius, releasePoint } = simulation;
@@ -324,12 +376,8 @@ function createDemoObjects(container, camera, model, simulation, config) {
   }
 
   function update() {
-    const { data, ball, state } = simulation;
-    const positions = data.geom_xpos;
-    const matrices = data.geom_xmat;
-    for (const { id, mesh } of arm) updateMatrix(mesh, positions, matrices, id);
-    ballMesh.visible = ball.visible;
-    if (ball.visible) updateMatrix(ballMesh, positions, matrices, ball.geom);
+    updateObjects();
+    const { ball, state } = simulation;
 
     if (rally) zone.position.set(...simulation.rallyTarget);
     if (balance) zone.visible = !ball.active || Boolean(aim);
@@ -349,15 +397,6 @@ function createDemoObjects(container, camera, model, simulation, config) {
     update,
     aimAt,
     setAim(point) { aim = point; },
-    dispose() {
-      const geometries = new Set();
-      const materials = new Set();
-      root.traverse(({ geometry, material }) => {
-        if (geometry) geometries.add(geometry);
-        if (material) materials.add(material);
-      });
-      geometries.forEach((geometry) => geometry.dispose());
-      materials.forEach((material) => material.dispose());
-    },
+    dispose,
   };
 }
