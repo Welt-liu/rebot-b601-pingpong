@@ -6,6 +6,8 @@ on:
     paths:
       - "web_mujoco/**"
       - "deploy/policies/bounce_v10_it7996.npz"
+      - "deploy/policies/return_lob_v4_explore_it4500.npz"
+      - "source/rebot_lab/balance.py"
       - "source/rebot_lab/spec.py"
       - "source/rebot_lab/policy_io.py"
       - "source/rebot_lab/urdf_fk.py"

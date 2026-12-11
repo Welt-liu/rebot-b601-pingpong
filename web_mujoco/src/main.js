@@ -11,10 +11,13 @@ const dropLabel = byId('drop-label');
 const status = byId('status');
 const statusCode = byId('status-code');
 const statusText = byId('status-text');
-const hits = byId('hits');
-const apex = byId('apex');
-const best = byId('best');
-const seconds = byId('seconds');
+const telemetry = byId('telemetry');
+const statCells = Array.from(telemetry.children, (cell) => ({
+  label: cell.querySelector('dt span'),
+  tag: cell.querySelector('small'),
+  value: cell.querySelector('dd span'),
+  unit: cell.querySelector('.unit'),
+}));
 const fpsEl = byId('fps');
 const osdClock = byId('osd-clock');
 const hint = byId('hint');
@@ -29,10 +32,17 @@ const helpPopover = byId('help-popover');
 const helpClose = byId('help-close');
 const viewButtons = Array.from(document.querySelectorAll('.view-btn'));
 
+const modeButtons = Array.from(document.querySelectorAll('.mode-btn'));
+const STATS = {
+  bounce: [['hits', 'HITS', ''], ['apex', 'APEX', 'cm', 100], ['bestApex', 'BEST', 'cm', 100]],
+  balance: [['offset', 'OFFSET', 'cm', 100], ['centered', 'CENTER', 's', 1], ['bestCentered', 'BEST', 's', 1]],
+  rally: [['hits', 'HITS', ''], ['score', 'SCORE', '%', 100], ['error', 'ERROR', 'cm', 100]],
+};
+
 const I18N = {
   zh: {
     htmlLang: 'zh-CN',
-    title: 'reBot B601-RS · 颠球仿真',
+    title: 'reBot B601-RS · 乒乓球仿真',
     brandSub: '颠球仿真沙盒 · PPO v10 · 50 Hz',
     viewportLabel: '三维仿真视口。点击拍上方圆圈放置单球，按空格或回车在圆心放球，拖拽可旋转视角。',
     views: { default: '默认', side: '侧视', top: '俯视' },
@@ -46,7 +56,13 @@ const I18N = {
       reset: '重置机械臂与本轮数据',
       view: '恢复默认视角',
     },
-    stats: { hits: '击球', apex: '峰值', best: '最高', seconds: '时长' },
+    stats: ['击球', '峰值', '最高'],
+    time: '时长',
+    modeGroup: '仿真模式',
+    telemetry: '本轮数据',
+    modeNames: { balance: '板球平衡', bounce: '颠球', rally: '对打' },
+    switching: '正在载入仿真模式…',
+    switchError: '该模式加载失败 · 可点击重试',
     dropIdle: '放球',
     dropActive: '重新放球',
     reset: '重置',
@@ -80,7 +96,13 @@ const I18N = {
       reset: 'Reset arm and round stats',
       view: 'Reset camera view',
     },
-    stats: { hits: 'Hits', apex: 'Apex', best: 'Best', seconds: 'Time' },
+    stats: ['Hits', 'Apex', 'Best'],
+    time: 'Time',
+    modeGroup: 'Simulation mode',
+    telemetry: 'Round telemetry',
+    modeNames: { balance: 'Balance', bounce: 'Bounce', rally: 'Rally' },
+    switching: 'Loading simulation mode…',
+    switchError: 'Mode failed to load · Click to retry',
     dropIdle: 'Drop',
     dropActive: 'Re-drop',
     reset: 'Reset',
@@ -100,6 +122,74 @@ const I18N = {
   },
 };
 
+const MODE_TEXT = {
+  zh: {
+    balance: {
+      brandSub: '板球平衡 · PID · 50 Hz',
+      viewportLabel: '三维仿真视口。点击拍面放球，按空格或回车在拍面中心放球，拖拽可旋转视角。',
+      help: { click: '点击拍面圆圈放球（再点会替换当前球）', space: '在拍面中心放球' },
+      stats: ['偏离中心', '居中计时', '最长居中'],
+      dropIdle: '放球',
+      dropActive: '重新放球',
+      hintIdle: '点击拍面放球 · 空格放在中心 · 拖拽旋转视角',
+      hintActive: '球距中心小于 1 cm 时开始居中计时 · R 重置',
+      phases: {
+        balancing: { code: 'LIVE', text: '正在平衡球' },
+        finished: { code: 'DONE', text: '球已滑落 · 可重新放球' },
+      },
+    },
+    rally: {
+      brandSub: '乒乓球对打 · PPO v4 · 50 Hz',
+      viewportLabel: '三维仿真视口。按空格或回车发出高抛球，拖拽可旋转视角。',
+      help: { click: '点击「发球」发出高抛球', space: '发球或替换当前来球' },
+      stats: ['击球', '回球得分', '目标误差'],
+      dropIdle: '发球',
+      dropActive: '重新发球',
+      hintIdle: '点击发球或按空格 · 橙色圆圈是回球目标',
+      hintActive: '橙色圆圈是回球目标 · 空格再发一球',
+      phases: {
+        ready: { code: 'READY', text: '等待发球' },
+        incoming: { code: 'LOB', text: '高抛球飞来' },
+        returning: { code: 'LIVE', text: '策略回击中' },
+      },
+      results: { returned: '回球到达目标平面', short: '回球未到目标平面', missed: '未击中来球', skipped: '来球超出击球区' },
+    },
+  },
+  en: {
+    balance: {
+      brandSub: 'Ball-on-Plate Balance · PID · 50 Hz',
+      viewportLabel: '3D simulation viewport. Click the paddle to place a ball, press Space or Enter for center, or drag to orbit.',
+      help: { click: 'Click the paddle ring to place or replace the ball', space: 'Place a ball at the paddle center' },
+      stats: ['Offset', 'On Center', 'Longest'],
+      dropIdle: 'Place',
+      dropActive: 'Re-place',
+      hintIdle: 'Click paddle to place · Space for center · Drag to orbit',
+      hintActive: 'Time counts while the ball is within 1 cm of center · R to reset',
+      phases: {
+        ready: { code: 'READY', text: 'Ready to place' },
+        balancing: { code: 'LIVE', text: 'Balancing the ball' },
+        finished: { code: 'DONE', text: 'Ball fell off · Place again' },
+      },
+    },
+    rally: {
+      brandSub: 'Table Tennis Rally · PPO v4 · 50 Hz',
+      viewportLabel: '3D simulation viewport. Press Space or Enter to serve a lob, or drag to orbit.',
+      help: { click: 'Click Serve to send a lob toward the robot', space: 'Serve or replace the current ball' },
+      stats: ['Hits', 'Return Score', 'Target Error'],
+      dropIdle: 'Serve',
+      dropActive: 'Re-serve',
+      hintIdle: 'Click Serve or press Space · The orange ring is the return target',
+      hintActive: 'The orange ring is the return target · Space to serve again',
+      phases: {
+        ready: { code: 'READY', text: 'Ready to serve' },
+        incoming: { code: 'LOB', text: 'Incoming lob' },
+        returning: { code: 'LIVE', text: 'Policy returning' },
+      },
+      results: { returned: 'Return crossed the target plane', short: 'Return fell short', missed: 'Missed the ball', skipped: 'Ball outside the hit zone' },
+    },
+  },
+};
+
 function detectLanguage() {
   const param = new URLSearchParams(window.location.search).get('lang');
   if (param === 'en' || param === 'zh') return param;
@@ -113,13 +203,18 @@ function detectLanguage() {
 let lang = detectLanguage();
 let activePhase = 'loading';
 let activeBall = false;
+let activeMode = 'bounce';
+let activeResult = null;
+let switching = false;
+let switchError = false;
 
 function applyLanguage() {
   const t = I18N[lang];
+  const mode = MODE_TEXT[lang][activeMode] ?? t;
   document.documentElement.lang = t.htmlLang;
   document.title = t.title;
-  viewport.setAttribute('aria-label', t.viewportLabel);
-  brandSub.textContent = t.brandSub;
+  viewport.setAttribute('aria-label', mode.viewportLabel);
+  brandSub.textContent = mode.brandSub;
   for (const button of viewButtons) {
     button.textContent = t.views[button.dataset.view];
   }
@@ -128,27 +223,46 @@ function applyLanguage() {
   langToggle.setAttribute('aria-label', t.langTitle);
   langToggle.classList.toggle('is-active', lang === 'en');
   helpToggle.title = t.helpTitle;
-  byId('help-click').textContent = t.help.click;
-  byId('help-space').textContent = t.help.space;
+  byId('help-click').textContent = mode.help.click;
+  byId('help-space').textContent = mode.help.space;
   byId('help-drag').textContent = t.help.drag;
   byId('help-reset').textContent = t.help.reset;
   byId('help-view').textContent = t.help.view;
-  byId('label-hits').textContent = t.stats.hits;
-  byId('label-apex').textContent = t.stats.apex;
-  byId('label-best').textContent = t.stats.best;
-  byId('label-seconds').textContent = t.stats.seconds;
+  byId('mode-controls').setAttribute('aria-label', t.modeGroup);
+  telemetry.setAttribute('aria-label', t.telemetry);
+  for (const button of modeButtons) {
+    const selected = button.dataset.mode === activeMode;
+    button.textContent = t.modeNames[button.dataset.mode];
+    button.classList.toggle('is-active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  }
+  statCells.forEach(({ label, tag, unit }, i) => {
+    label.textContent = i === 3 ? t.time : mode.stats[i];
+    tag.textContent = i === 3 ? 'TIME' : STATS[activeMode][i][1];
+    unit.textContent = i === 3 ? 's' : STATS[activeMode][i][2];
+  });
   resetLabel.textContent = t.reset;
-  dropLabel.textContent = activeBall ? t.dropActive : t.dropIdle;
-  hint.textContent = activeBall ? t.hintActive : t.hintIdle;
+  updateStatus();
 
-  const phaseMeta = t.phases[activePhase];
-  statusCode.textContent = phaseMeta.code;
-  statusText.textContent = phaseMeta.text;
   if (activePhase === 'loading') bootMessage.textContent = t.bootLoading;
   if (activePhase === 'error') {
     bootMessage.textContent = t.bootFail;
     errorEl.textContent = t.errorText;
   }
+}
+
+function updateStatus() {
+  const t = I18N[lang];
+  const mode = MODE_TEXT[lang][activeMode] ?? t;
+  dropLabel.textContent = activeBall ? mode.dropActive : mode.dropIdle;
+  hint.textContent = activeBall ? mode.hintActive : mode.hintIdle;
+  hint.classList.toggle('is-quiet', activeBall);
+
+  const phase = switching ? 'loading' : switchError ? 'error' : activePhase;
+  const meta = mode.phases[phase] ?? t.phases[phase];
+  status.dataset.phase = phase;
+  statusCode.textContent = meta.code;
+  statusText.textContent = switching ? t.switching : switchError ? t.switchError : (mode.results?.[activeResult] ?? meta.text);
 }
 
 langToggle.addEventListener('click', () => {
@@ -174,14 +288,11 @@ async function start() {
     import('@mujoco/mujoco'), import('./view.js'),
   ]);
   const mujoco = await loadMujoco();
-  const { model, config, weights } = await loadDemo(mujoco, fetchAsset);
-  const simulation = createSimulation(mujoco, model, config, weights);
-  const view = createView(viewport, model, simulation, config);
-  const { state, ball } = simulation;
-
-  viewport.removeAttribute('aria-disabled');
-  dropBtn.disabled = false;
-  bootOverlay.classList.add('is-hidden');
+  const view = createView(viewport);
+  let model;
+  let config;
+  let simulation;
+  let viewPreset = 'default';
 
   let lastFrame;
   let lastDisplay;
@@ -197,6 +308,7 @@ async function start() {
   }
 
   function selectView(name) {
+    viewPreset = name;
     view.setPreset(name);
     for (const button of viewButtons) {
       button.classList.toggle('is-active', button.dataset.view === name);
@@ -205,29 +317,84 @@ async function start() {
   }
 
   function updateDisplay() {
-    if (status.dataset.phase !== state.phase) {
+    const { state, ball } = simulation;
+    if (activePhase !== state.phase || activeBall !== ball.active || activeResult !== state.result) {
       activePhase = state.phase;
       activeBall = ball.active;
-      const t = I18N[lang];
-      const meta = t.phases[state.phase];
-      status.dataset.phase = state.phase;
-      statusCode.textContent = meta.code;
-      statusText.textContent = meta.text;
-      resetBtn.disabled = state.phase === 'ready' && state.bestApex === null;
-      dropBtn.disabled = false;
-      dropLabel.textContent = ball.active ? t.dropActive : t.dropIdle;
-      hint.classList.toggle('is-quiet', ball.active);
-      hint.textContent = ball.active ? t.hintActive : t.hintIdle;
+      activeResult = state.result;
+      updateStatus();
     }
+    resetBtn.disabled = switching || (state.phase === 'ready' && state.bestApex === null);
     const elapsed = state.seconds.toFixed(1);
-    const display = `${state.phase}:${state.hits}:${state.apex}:${state.bestApex}:${elapsed}:${ball.active}`;
+    const values = STATS[activeMode].map(([key, , , multiplier]) => {
+      const value = state[key];
+      if (value === null) return '—';
+      return multiplier ? (value * multiplier).toFixed(1) : String(value);
+    });
+    values.push(elapsed);
+    const display = values.join('|');
     if (lastDisplay === display) return;
-    hits.textContent = state.hits;
-    apex.textContent = state.apex === null ? '—' : (state.apex * 100).toFixed(1);
-    best.textContent = state.bestApex === null ? '—' : (state.bestApex * 100).toFixed(1);
-    seconds.textContent = elapsed;
+    statCells.forEach(({ value }, i) => { value.textContent = values[i]; });
     osdClock.textContent = `T+${elapsed.padStart(4, '0')}s`;
     lastDisplay = display;
+  }
+
+  function setModeBusy(busy) {
+    switching = busy;
+    for (const button of modeButtons) button.disabled = busy;
+    dropBtn.disabled = busy || !simulation;
+    resetBtn.disabled = busy || !simulation;
+    if (busy || !simulation) viewport.setAttribute('aria-disabled', 'true');
+    else viewport.removeAttribute('aria-disabled');
+    updateStatus();
+  }
+
+  async function selectMode(mode) {
+    if (switching || (simulation && mode === activeMode)) return;
+    const starting = !bootOverlay.classList.contains('is-hidden');
+    switchError = false;
+    setModeBusy(true);
+    async function load(target) {
+      const next = await loadDemo(mujoco, fetchAsset, target, () => {
+        // Compiling a second set of CAD meshes can exceed the browser's WASM heap limit.
+        view.freezeSimulation();
+        simulation?.dispose();
+        model?.delete();
+        simulation = null;
+        model = null;
+      });
+      let nextSimulation;
+      try {
+        nextSimulation = createSimulation(mujoco, next.model, next.config, next.weights, target);
+        view.setSimulation(next.model, nextSimulation, next.config, viewPreset);
+      } catch (error) {
+        nextSimulation?.dispose();
+        next.model.delete();
+        throw error;
+      }
+      ({ model, config } = next);
+      simulation = nextSimulation;
+      activeMode = target;
+    }
+    try {
+      await load(mode);
+    } catch (error) {
+      if (starting) throw error;
+      console.error(`Failed to load ${mode}`, error);
+      switchError = true;
+      if (!simulation && mode !== activeMode) {
+        try { await load(activeMode); }
+        catch (recoveryError) { console.error(`Failed to restore ${activeMode}`, recoveryError); }
+      }
+    }
+    remaining = 0;
+    lastFrame = undefined;
+    lastDisplay = undefined;
+    dirty = true;
+    setModeBusy(false);
+    if (simulation) updateDisplay();
+    applyLanguage();
+    bootOverlay.classList.add('is-hidden');
   }
 
   function setAim(point) {
@@ -236,18 +403,23 @@ async function start() {
   }
 
   function triggerDrop(x, y) {
-    if (simulation.release(x, y)) {
+    if (!switching && simulation?.release(x, y)) {
+      switchError = false;
       dirty = true;
       updateDisplay();
     }
   }
 
   function triggerReset() {
+    if (switching || !simulation) return;
+    switchError = false;
     simulation.reset();
     remaining = 0;
     dirty = true;
     updateDisplay();
   }
+
+  await selectMode(activeMode);
 
   viewport.addEventListener('pointerdown', (event) => {
     pointerDownAt = [event.clientX, event.clientY];
@@ -270,7 +442,7 @@ async function start() {
   });
 
   window.addEventListener('keydown', (event) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.metaKey || event.ctrlKey || event.altKey || switching) return;
     if (event.key === 'Escape') {
       setHelpOpen(false);
       return;
@@ -294,6 +466,9 @@ async function start() {
     }
   });
 
+  for (const button of modeButtons) {
+    button.addEventListener('click', () => selectMode(button.dataset.mode));
+  }
   dropBtn.addEventListener('click', () => triggerDrop());
   resetBtn.addEventListener('click', triggerReset);
   helpToggle.addEventListener('click', () => setHelpOpen(helpPopover.hidden));
@@ -318,14 +493,14 @@ async function start() {
       fpsStamp = now;
     }
 
-    const previousTime = simulation.data.time;
-    while (remaining >= config.servoDt) {
+    const previousTime = simulation?.data.time;
+    while (simulation && !switching && remaining >= config.servoDt) {
       simulation.step();
       remaining -= config.servoDt;
     }
     const cameraMoved = view.stepCamera();
-    updateDisplay();
-    if (dirty || cameraMoved || previousTime !== simulation.data.time) {
+    if (simulation) updateDisplay();
+    if (dirty || cameraMoved || previousTime !== simulation?.data.time) {
       view.render();
       dirty = false;
     }
@@ -337,8 +512,9 @@ async function start() {
 }
 
 start().catch((failure) => {
-  console.error('Bounce simulation initialization failed', failure);
+  console.error('Simulation initialization failed', failure);
   activePhase = 'error';
+  switching = false;
   status.dataset.phase = 'error';
   applyLanguage();
   bootBar.hidden = true;

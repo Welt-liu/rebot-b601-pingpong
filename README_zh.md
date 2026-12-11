@@ -52,7 +52,7 @@
 
 ## 三个 Demo
 
-颠球也可以在浏览器里体验。用鼠标点击场景中的圆圈放球，一轮可投放多颗。B601-RS 使用随仓库发布的 v10 策略颠球。[浏览器仿真启动方式](web_mujoco/README.md)
+浏览器仿真支持板球平衡、颠球和对打，用页面顶部的按钮切换。[在线体验](https://welt-liu.github.io/rebot-b601-pingpong/) · [本地启动方式](web_mujoco/README.md)
 
 <table>
 <tr>

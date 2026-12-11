@@ -1,10 +1,12 @@
-export async function loadDemo(mujoco, read) {
-  const [metadata, xml, actor] = await Promise.all([
-    read('config.json'), read('scene.xml'), read('actor.bin'),
+export async function loadDemo(mujoco, read, mode = 'bounce', beforeCompile) {
+  const metadata = await read('config.json');
+  const config = JSON.parse(new TextDecoder().decode(metadata))[mode];
+  if (!config) throw new Error(`Unknown demo mode: ${mode}`);
+  const [xml, actor] = await Promise.all([
+    read(`${config.scene}.xml`), config.policy ? read(`${mode}.bin`) : null,
   ]);
-  const config = JSON.parse(new TextDecoder().decode(metadata));
   const { FS } = mujoco;
-  const directory = '/bounce';
+  const directory = '/demo';
   FS.mkdir(directory);
   const files = [];
   const vfs = new mujoco.MjVFS();
@@ -21,8 +23,9 @@ export async function loadDemo(mujoco, read) {
       batch.forEach((name, i) => write(name, bytes[i]));
     }
     write('scene.xml', xml);
+    beforeCompile?.();
     const model = mujoco.MjModel.from_xml_path(`${directory}/scene.xml`, vfs);
-    return { model, config, weights: new Float32Array(actor) };
+    return { model, config, weights: actor && new Float32Array(actor) };
   } finally {
     vfs.delete();
     files.forEach((file) => FS.unlink(file));

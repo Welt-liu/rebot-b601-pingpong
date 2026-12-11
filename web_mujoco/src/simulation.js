@@ -1,10 +1,12 @@
 import { createActor } from './actor.js';
+import { createBalance } from './balance.js';
+import { createRally } from './rally.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const DROP_RADIUS = 0.12;
 const RECYCLE_DELAY = 1.1;
 
-export function createSimulation(mujoco, model, config, weights) {
+export function createSimulation(mujoco, model, config, weights, mode = 'bounce') {
   const data = new mujoco.MjData(model);
   const id = (type, name) => {
     const index = mujoco.mj_name2id(model, mujoco.mjtObj[`mjOBJ_${type}`].value, name);
@@ -19,14 +21,16 @@ export function createSimulation(mujoco, model, config, weights) {
   const paddle = paddleBody * 3;
   const servoSteps = Math.round(config.servoDt / config.physicsDt);
   const policySteps = Math.round(config.policyDt / config.servoDt);
-  const actor = createActor(weights, config.layers);
+  const actor = weights && createActor(weights, config.layers);
   const joints = jointIds.length;
   const obs = new Float32Array(joints * 3 + 6);
   const previousRaw = new Float32Array(joints);
   const goal = Float64Array.from(config.home);
   const drive = goal.slice();
+  const gravity = new Float64Array(joints);
   const dropCenter = new Float64Array(3);
   const state = { phase: 'ready', hits: 0, active: false, apex: null, bestApex: null, seconds: 0 };
+  const dropRadius = config.dropRadius ?? DROP_RADIUS;
 
   const ballName = config.balls[0];
   const ballBody = id('BODY', ballName);
@@ -46,6 +50,9 @@ export function createSimulation(mujoco, model, config, weights) {
     stillSince: null,
   };
   const balls = [ball];
+  const context = { mujoco, model, data, config, ball, ballBody, paddleBody, qpos, qvel, goal, drive, state, actor };
+  const balance = mode === 'balance' ? createBalance(context) : null;
+  const rally = mode === 'rally' ? createRally(context) : null;
 
   let targetActive = false;
   let startTime = 0;
@@ -58,7 +65,7 @@ export function createSimulation(mujoco, model, config, weights) {
   }
   {
     const body = model.geom_bodyid[ball.geom];
-    model.dof_damping.fill(config.ballMass * config.ballDamping, ball.v, ball.v + 3);
+    model.dof_damping.fill(rally ? 0 : config.ballMass * config.ballDamping, ball.v, ball.v + 3);
     model.body_inertia.fill(
       (2 / 3) * config.ballMass * config.ballRadius ** 2,
       body * 3, body * 3 + 3,
@@ -78,9 +85,8 @@ export function createSimulation(mujoco, model, config, weights) {
   }
 
   function detectPaddleContact() {
-    if (!data.ncon || !ball.active || !ball.fallingFast || ball.paddleContact) return;
-    const face = data.xpos[paddle + 2];
-    if (Math.abs(data.qpos[ball.q + 2] - face) >= 0.07) return;
+    if (!data.ncon || ball.paddleContact) return;
+    if (!rally && (!ball.fallingFast || Math.abs(data.qpos[ball.q + 2] - data.xpos[paddle + 2]) >= 0.07)) return;
     const contacts = data.contact;
     const geomBodies = model.geom_bodyid;
     for (let i = 0; i < contacts.size(); i++) {
@@ -103,11 +109,12 @@ export function createSimulation(mujoco, model, config, weights) {
       const positions = data.qpos;
       const controls = data.ctrl;
       for (let i = 0; i < joints; i++) {
-        const torque = config.kp[i] * (drive[i] - positions[qpos[i]]);
+        const torque = config.kp[i] * (drive[i] - positions[qpos[i]]) + gravity[i];
         controls[motors[i]] = clamp(torque, -config.effort[i], config.effort[i]);
       }
+      rally?.applyAir();
       mujoco.mj_step(model, data);
-      if (ball.active) detectPaddleContact();
+      if (ball.active && !balance) detectPaddleContact();
     }
     const maxStep = config.targetRate * config.servoDt;
     for (let i = 0; i < joints; i++) {
@@ -120,11 +127,13 @@ export function createSimulation(mujoco, model, config, weights) {
   qpos.forEach((address, i) => { homePositions[address] = config.home[i]; });
   parkBall();
   mujoco.mj_forward(model, data);
+  // Balance starts from the level pose, with static gravity sag compensated at home.
+  if (balance) qvel.forEach((address, i) => { gravity[i] = data.qfrc_bias[address]; });
   for (let i = 0; i < Math.round(0.8 / config.servoDt); i++) stepMotor();
   const settledPose = data.qpos.slice();
   const settledVelocity = data.qvel.slice();
   const center = data.xpos;
-  const dropHeight = center[paddle + 2] + config.ballRadius + config.dropHeight;
+  const dropHeight = center[paddle + 2] + config.ballRadius + (config.dropHeight ?? 0);
   dropCenter.set([center[paddle], center[paddle + 1], dropHeight]);
 
   function reset(preserveBest = false) {
@@ -142,25 +151,33 @@ export function createSimulation(mujoco, model, config, weights) {
       active: false,
       apex: null,
       bestApex: previousBest,
+      offset: null,
+      centered: 0,
+      bestCentered: preserveBest ? state.bestCentered : 0,
+      result: null,
+      score: null,
+      error: null,
       seconds: 0,
     });
     targetActive = false;
     policyCounter = 0;
     ball.active = false;
     ball.visible = false;
+    balance?.reset();
+    rally?.reset(preserveBest);
   }
 
   function releasePoint(x, y) {
-    if (Math.hypot(x - dropCenter[0], y - dropCenter[1]) > DROP_RADIUS) return null;
+    if (rally || Math.hypot(x - dropCenter[0], y - dropCenter[1]) > dropRadius) return null;
     return [x, y];
   }
 
   function release(x = dropCenter[0], y = dropCenter[1]) {
-    const point = releasePoint(x, y);
-    if (!point) return false;
+    const point = rally ? null : releasePoint(x, y);
+    if (!rally && !point) return false;
     if (state.phase !== 'ready') reset(true);
     startTime = data.time;
-    state.phase = 'falling';
+    state.phase = balance ? 'balancing' : rally ? 'incoming' : 'falling';
     state.active = true;
     Object.assign(ball, {
       active: true,
@@ -172,7 +189,16 @@ export function createSimulation(mujoco, model, config, weights) {
       stillSince: null,
       recycleAt: 0,
     });
-    moveBall(...point, dropHeight);
+    if (rally) {
+      rally.serve(moveBall);
+    } else {
+      const r = paddleBody * 9;
+      const matrix = data.xmat;
+      const z = balance
+        ? dropHeight - (matrix[r + 2] * (x - dropCenter[0]) + matrix[r + 5] * (y - dropCenter[1])) / matrix[r + 8]
+        : dropHeight;
+      moveBall(...point, z);
+    }
     mujoco.mj_forward(model, data);
     return true;
   }
@@ -220,10 +246,6 @@ export function createSimulation(mujoco, model, config, weights) {
   }
 
   function updateBall() {
-    if (!ball.active) {
-      if (ball.visible && data.time >= ball.recycleAt) parkBall();
-      return;
-    }
     const positions = data.qpos;
     const velocities = data.qvel;
     const { q, v } = ball;
@@ -259,13 +281,26 @@ export function createSimulation(mujoco, model, config, weights) {
 
   function step() {
     if (state.phase === 'ready' || (state.phase === 'finished' && !ball.visible)) return;
-    if (policyCounter === 0 && ball.active) evaluate();
+    if (policyCounter === 0 && ball.active) {
+      if (balance) balance.command();
+      else if (rally) rally.command();
+      else evaluate();
+    }
     policyCounter = (policyCounter + 1) % policySteps;
     stepMotor();
-    updateBall();
+    if (!ball.active) {
+      if (ball.visible && data.time >= ball.recycleAt) parkBall();
+    } else if (balance || rally) {
+      const ended = balance ? balance.update(config.servoDt) : rally.update();
+      if (ended) {
+        ball.active = false;
+        ball.recycleAt = data.time + RECYCLE_DELAY;
+        state.active = false;
+      }
+    } else updateBall();
     if (ball.active) {
       state.seconds = data.time - startTime;
-      state.phase = targetActive ? 'bouncing' : 'falling';
+      if (mode === 'bounce') state.phase = targetActive ? 'bouncing' : 'falling';
     } else if (state.phase !== 'finished') {
       state.phase = 'finished';
       goal.set(config.home);
@@ -278,11 +313,17 @@ export function createSimulation(mujoco, model, config, weights) {
     ball,
     balls,
     dropCenter,
-    dropRadius: DROP_RADIUS,
+    dropRadius,
+    mode,
+    rallyTarget: rally?.target,
     state,
     reset: () => reset(false),
     releasePoint,
     release,
     step,
+    dispose() {
+      rally?.dispose();
+      data.delete();
+    },
   };
 }

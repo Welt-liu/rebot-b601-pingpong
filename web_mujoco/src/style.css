@@ -225,15 +225,15 @@ button {
 }
 
 .osd-status[data-phase="ready"] .osd-dot,
-.osd-status[data-phase="bouncing"] .osd-dot {
+.osd-status:is([data-phase="bouncing"], [data-phase="balancing"], [data-phase="returning"]) .osd-dot {
   background: var(--mint);
 }
 
-.osd-status[data-phase="bouncing"] .osd-dot {
+.osd-status:is([data-phase="bouncing"], [data-phase="balancing"], [data-phase="returning"]) .osd-dot {
   animation: pulse-dot 0.9s ease-in-out infinite;
 }
 
-.osd-status[data-phase="falling"] .osd-dot,
+.osd-status:is([data-phase="falling"], [data-phase="incoming"]) .osd-dot,
 .osd-status[data-phase="loading"] .osd-dot {
   background: var(--amber);
 }
@@ -279,11 +279,16 @@ button {
   background: rgba(255, 255, 255, 0.24);
 }
 
-.view-controls {
+.view-controls,
+.mode-controls {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   pointer-events: auto;
+}
+
+.mode-controls {
+  flex-basis: 100%;
 }
 
 .comic-btn {
@@ -684,6 +689,15 @@ button {
   .brand-sub,
   .hint-pill {
     display: none;
+  }
+
+  .hud-top {
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .hud-top-left {
+    row-gap: 9px;
   }
 
   .telemetry-card {

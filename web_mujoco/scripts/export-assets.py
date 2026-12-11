@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Package the repository's bounce model and actor for the static browser demo."""
+"""Package the repository's MuJoCo scenes and controllers for the browser."""
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from dataclasses import asdict
 import gzip
 import json
 from pathlib import Path
@@ -19,7 +20,9 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "source")]
 
 from mujoco_bounce_scene import build_scene_spec, PHYSICS_DT  # noqa: E402
 from rebot_lab import spec  # noqa: E402
+from rebot_lab.balance import BalanceGains  # noqa: E402
 from rebot_lab.policy_io import NumpyMLPPolicy  # noqa: E402
+from rebot_lab.urdf_fk import UrdfChain  # noqa: E402
 
 
 @contextmanager
@@ -43,17 +46,14 @@ def compress_mesh(source: Path, destination: Path) -> None:
             shutil.copyfileobj(src, packed)
 
 
-def main() -> None:
-    DEST.mkdir(parents=True, exist_ok=True)
-    scene = build_scene_spec()
+def export_scene(scene_name: str, urdf: Path) -> list[str]:
+    scene = build_scene_spec(urdf=urdf)
     scene.compile()
     xml = ET.fromstring(scene.to_xml())
     del xml.find("compiler").attrib["meshdir"]
-    ball_names = ["ball"]
-
     meshes = {}
     for mesh in xml.findall("./asset/mesh"):
-        source = (spec.BOUNCE_URDF.parent / mesh.attrib["file"]).resolve()
+        source = (urdf.parent / mesh.attrib["file"]).resolve()
         name = source.name
         if name in meshes and meshes[name] != source:
             raise ValueError(f"Duplicate MuJoCo mesh filename: {name}")
@@ -61,45 +61,94 @@ def main() -> None:
         mesh.set("file", name)
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(lambda pair: compress_mesh(pair[1], DEST / f"{pair[0]}.gzbin"), meshes.items()))
-    with asset_output(DEST / "scene.xml") as target:
+    with asset_output(DEST / f"{scene_name}.xml") as target:
         target.write(ET.tostring(xml, encoding="utf-8"))
+    return list(meshes)
 
-    bounce = spec.BOUNCE_V10
-    actor_file = ROOT / "deploy" / "policies" / "bounce_v10_it7996.npz"
+
+def export_actor(name: str, policy: str) -> dict:
+    actor_file = ROOT / "deploy" / "policies" / f"{policy}.npz"
     actor = NumpyMLPPolicy(actor_file)
-    with asset_output(DEST / "actor.bin") as target:
+    with asset_output(DEST / f"{name}.bin") as target:
         for weight, bias in zip(actor.W, actor.b):
             target.write(weight.astype("<f4").tobytes())
             target.write(bias.astype("<f4").tobytes())
 
-    config = {
-        "policy": actor_file.stem,
-        "layers": [weight.shape for weight in actor.W],
-        "meshes": list(meshes),
+    return {"policy": policy, "layers": [weight.shape for weight in actor.W]}
+
+
+def main() -> None:
+    DEST.mkdir(parents=True, exist_ok=True)
+    bounce, rally = spec.BOUNCE_V10, spec.RETURN_V4
+    home = spec.CATCH.DEFAULT_JOINT_POS
+    paddle = UrdfChain(spec.BOUNCE_URDF, spec.PADDLE_LINK)
+    wrist = [spec.JOINT_NAMES.index(name) for name in ("joint4", "joint6")]
+    h = 0.001
+    tilt_map = np.column_stack([
+        (paddle.fk(home + step)[:2, 2] - paddle.fk(home - step)[:2, 2]) / (2 * h)
+        for step in h * np.eye(len(home))[wrist]
+    ])
+
+    common = {
         "joints": spec.JOINT_NAMES,
         "paddle": spec.PADDLE_LINK,
-        "home": bounce.DEFAULT_JOINT_POS.tolist(),
-        "limits": bounce.JOINT_LIMITS.tolist(),
         "kp": spec.MIT_KP.tolist(),
         "kd": spec.MIT_KD.tolist(),
         "armature": spec.ARMATURE.tolist(),
         "effort": spec.EFFORT_LIMIT.tolist(),
-        "balls": ball_names,
-        "targetRate": bounce.MAX_TARGET_RATE,
-        "alpha": bounce.EMA_ALPHA,
+        "balls": ["ball"],
         "ballRadius": bounce.BALL_RADIUS,
         "ballMass": bounce.BALL_MASS,
         "ballDamping": bounce.BALL_LINEAR_DAMPING,
-        "dropHeight": bounce.SPAWN_HEIGHT,
         "physicsDt": PHYSICS_DT,
         "servoDt": 0.005,
         "policyDt": spec.CONTROL_DT,
+    }
+    bounce_meshes = export_scene("bounce", spec.BOUNCE_URDF)
+    config = {
+        "bounce": common | {
+            "scene": "bounce", "meshes": bounce_meshes,
+            **export_actor("bounce", "bounce_v10_it7996"),
+            "home": bounce.DEFAULT_JOINT_POS.tolist(),
+            "limits": bounce.JOINT_LIMITS.tolist(),
+            "targetRate": bounce.MAX_TARGET_RATE,
+            "alpha": bounce.EMA_ALPHA,
+            "dropHeight": bounce.SPAWN_HEIGHT,
+        },
+        "balance": common | {
+            "scene": "bounce", "meshes": bounce_meshes,
+            "home": home.tolist(),
+            "targetRate": 1.5,
+            "dropHeight": 0.0005,
+            "gains": asdict(BalanceGains()),
+            "wrist": wrist,
+            "tiltInverse": np.linalg.inv(tilt_map).tolist(),
+            "paddleRadius": rally.PADDLE_RADIUS,
+            "dropRadius": 0.055,
+        },
+        "rally": common | {
+            "scene": "rally", "meshes": export_scene("rally", spec.RETURN_V4_URDF),
+            **export_actor("rally", "return_lob_v4_explore_it4500"),
+            "home": rally.DEFAULT_JOINT_POS.tolist(),
+            "limits": rally.JOINT_LIMITS.tolist(),
+            "targetRate": rally.MAX_TARGET_RATE,
+            "alpha": rally.EMA_ALPHA,
+            "hitZone": rally.HIT_ZONE,
+            "motionZone": rally.MOTION_ZONE,
+            "motionStop": rally.MOTION_STOP,
+            "ballOffset": rally.BALL_OFFSET,
+            "target": rally.TARGET,
+            "targetStd": rally.TARGET_STD,
+            "targetHeight": rally.TARGET_Z,
+            "flightGravity": float(np.mean(rally.GRAVITY_EFF)),
+            "drag": float(np.mean(rally.DRAG_K)),
+        },
     }
     with asset_output(DEST / "config.json") as target:
         target.write(json.dumps(config).encode("utf-8"))
     for license_file, name in [("LICENSE", "LICENSE"), ("NOTICE", "NOTICE"), ("hardware/LICENSE", "HARDWARE-LICENSE")]:
         shutil.copyfile(ROOT / license_file, DEST / name)
-    print(f"Exported {actor_file.stem} and the bounce scene (single ball).")
+    print("Exported Web MuJoCo assets for balance, bounce and rally.")
 
 
 if __name__ == "__main__":

@@ -8,36 +8,41 @@ import { loadDemo } from '../src/assets.js';
 import { createSimulation } from '../src/simulation.js';
 
 const mujoco = await loadMujoco();
-const { model, config, weights } = await loadDemo(mujoco, async (name, compressed) => {
+async function readAsset(name, compressed) {
   const file = await readFile(new URL(`../public/demo/${name}`, import.meta.url));
   return Uint8Array.from(compressed ? gunzipSync(file) : file).buffer;
-});
+}
 
-const observations = [
-  Array(24).fill(0),
-  [0.1, 0, -0.1, 0, 0, 0, 0, 0.2, -0.5, 0, 0, -0.1, 0.44, 0, 0.56, 0, 0, -1.4, 0, 0.3, 0, -0.4, 0, 0],
-];
+const { model, config, weights } = await loadDemo(mujoco, readAsset);
 const python = `
 import json, sys
 import numpy as np
 from rebot_lab.policy_io import NumpyMLPPolicy
-policy = NumpyMLPPolicy("deploy/policies/bounce_v10_it7996.npz")
-print(json.dumps([policy(np.asarray(obs, dtype=np.float32)).tolist() for obs in json.loads(sys.argv[1])]))
+policy = NumpyMLPPolicy(f"deploy/policies/{sys.argv[1]}.npz")
+print(json.dumps([policy(np.asarray(obs, dtype=np.float32)).tolist() for obs in json.loads(sys.argv[2])]))
 `;
-const expected = JSON.parse(execFileSync('python3', ['-c', python, JSON.stringify(observations)], {
-  cwd: new URL('../../', import.meta.url),
-  env: { ...process.env, PYTHONPATH: 'source' },
-  stdio: ['ignore', 'pipe', 'inherit'],
-}));
-const actor = createActor(weights, config.layers);
-for (const [i, observation] of observations.entries()) {
-  const actual = actor(Float32Array.from(observation));
-  for (const [j, value] of actual.entries()) assert.ok(Math.abs(value - expected[i][j]) < 1e-6);
+
+function verifyActor(config, weights, observation) {
+  const observations = [Array(observation.length).fill(0), observation];
+  const expected = JSON.parse(execFileSync('python3', ['-c', python, config.policy, JSON.stringify(observations)], {
+    cwd: new URL('../../', import.meta.url),
+    env: { ...process.env, PYTHONPATH: 'source' },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  }));
+  const actor = createActor(weights, config.layers);
+  for (const [i, sample] of observations.entries()) {
+    const actual = actor(Float32Array.from(sample));
+    assert.equal(actual.length, 6);
+    for (const [j, value] of actual.entries()) assert.ok(Math.abs(value - expected[i][j]) < 1e-6);
+  }
 }
 
 const simulation = createSimulation(mujoco, model, config, weights);
 const { data, state, ball, balls, release, reset, step, dropCenter } = simulation;
 try {
+  verifyActor(config, weights, [
+    0.1, 0, -0.1, 0, 0, 0, 0, 0.2, -0.5, 0, 0, -0.1, 0.44, 0, 0.56, 0, 0, -1.4, 0, 0.3, 0, -0.4, 0, 0,
+  ]);
   assert.equal(model.nu, 6);
   assert.equal(balls.length, 1);
   assert.equal(state.phase, 'ready');
@@ -74,6 +79,58 @@ try {
   assert.equal(ball.visible, false);
   console.log('Actor parity, single-ball replacement, bounce rollout, replay and reset passed.');
 } finally {
-  data.delete();
+  simulation.dispose();
   model.delete();
 }
+
+async function verifyMode(mode, verify) {
+  const { model, config, weights } = await loadDemo(mujoco, readAsset, mode);
+  const sim = createSimulation(mujoco, model, config, weights, mode);
+  try {
+    verify(sim, config, weights);
+    sim.reset();
+    assert.equal(sim.state.phase, 'ready');
+    assert.equal(sim.state.seconds, 0);
+    assert.equal(sim.ball.visible, false);
+  } finally {
+    sim.dispose();
+    model.delete();
+  }
+}
+
+await verifyMode('balance', ({ ball, data, dropCenter, release, state, step }) => {
+  assert.equal(release(dropCenter[0] + 0.09, dropCenter[1]), false);
+  for (const [x, y] of [[0.035, 0], [0, -0.045], [-0.05, 0], [0, 0.05]]) {
+    assert.equal(release(dropCenter[0] + x, dropCenter[1] + y), true);
+    for (let i = 0; i < 1600; i++) step();
+    assert.equal(state.phase, 'balancing');
+    assert.ok(state.offset < 0.01 && state.centered > 3 && state.bestCentered >= state.centered);
+  }
+  data.qpos[ball.q + 2] -= 0.15;
+  step();
+  assert.equal(state.phase, 'finished');
+  console.log('Balance: four off-center placements held within 1 cm, and a fallen ball ended the round.');
+});
+
+await verifyMode('rally', ({ ball, data, release, state, step }, config, weights) => {
+  verifyActor(config, weights, [
+    0.1, 0, -0.1, 0, 0, 0, 0, 0.2, -0.5, 0, 0, -0.1, 0.81, 0.1, 0.52, -1.4, 0, -2, 1, 0, 0.3, 0, -0.4, 0, 0,
+  ]);
+  for (let lob = 0; lob < 4; lob++) {
+    assert.equal(release(), true);
+    assert.equal(state.phase, 'incoming');
+    for (let i = 0; i < 600 && state.active; i++) step();
+    assert.equal(state.phase, 'finished');
+    assert.equal(state.result, 'returned');
+    assert.equal(state.hits, 1);
+    assert.ok(state.score > 0.8 && state.score <= 1 && state.error < 0.2);
+  }
+  release();
+  data.qpos[ball.q + 2] = 0.023;
+  data.qvel.fill(0, ball.v, ball.v + 6);
+  step();
+  assert.equal(state.result, 'missed');
+  assert.equal(state.hits, 0);
+  assert.equal(state.score, 0);
+  console.log('Rally: Python actor parity, four scored returns, and a missed-lob outcome passed.');
+});

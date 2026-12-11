@@ -52,7 +52,7 @@ It has the deployment steps in the order the agent should run them, and what it 
 
 ## The three demos
 
-The bounce demo also runs in the browser. Click inside the circle to drop one or more balls and watch the B601-RS bounce them using the shipped v10 policy. [Run the browser demo](web_mujoco/README.md).
+Use the mode buttons in the browser demo to switch between ball balancing, bouncing, and rally. [Play online](https://welt-liu.github.io/rebot-b601-pingpong/) · [Run locally](web_mujoco/README.md)
 
 <table>
 <tr>
