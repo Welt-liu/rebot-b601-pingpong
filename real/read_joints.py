@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "source"))
 sys.path.insert(0, str(ROOT / "real"))
 
-from drivers import _load_sdk_rebotarm_class  # noqa: E402
+from drivers import _load_sdk_rebotarm_class, read_motor_angles  # noqa: E402
 
 from rebot_lab import spec  # noqa: E402
 
@@ -24,18 +24,13 @@ TOL = 0.15  # rad, the zero-pose tolerance of goto_pose.py / balance_ball.py
 
 
 def main() -> None:
-    r = _load_sdk_rebotarm_class(spec.SDK_ROOT)(str(ROOT / "real" / "config" / "rebotarm_rs_arm_only.yaml"))
+    r = _load_sdk_rebotarm_class(spec.SDK_ROOT)(str(spec.HW_YAML))
     r.connect()
-    print("read only: the motors stay disabled. Move the arm by hand until every joint shows OK. Ctrl+C to quit.")
+    print(f"{spec.ARM_NAME} (REBOT_ARM={spec.ARM}), read only: the motors stay disabled. Move the arm by hand until "
+          "every joint shows OK. Ctrl+C to quit.")
     try:
         while True:
-            q = []
-            for name in spec.JOINT_NAMES:
-                try:
-                    q.append(float(r._motor_map[name].robstride_get_param_f32(0x7019)))
-                except Exception:
-                    q.append(np.nan)
-            q = np.array(q)
+            q, _ = read_motor_angles(r)  # this project's joint convention (B601-DM: sign-flipped SDK angles)
             cells = [f"{n[-1]}:{np.degrees(x):+6.1f}{'' if abs(x) <= TOL else '!'}" for n, x in zip(spec.JOINT_NAMES, q)]
             ok = np.all(np.abs(q) <= TOL)
             print("\r deg  " + "  ".join(cells) + ("   -> ZERO POSE OK " if ok else "   -> not at zero  "), end="",

@@ -594,6 +594,7 @@ def main() -> None:
     ap.add_argument("--spec", choices=["auto", "v3", "v4"], default="auto",
                     help="auto: v4 (safe zones, v4 joint window) if the policy's name contains 'v4'")
     a = ap.parse_args()
+    spec.require_arm("rs", what="The rally (real/deploy_return.py, policies and safety zones of the B601-RS)")
 
     pol_path = a.policy if a.policy.suffix == ".npz" else a.policy.with_suffix(".npz")
     v4 = a.spec == "v4" or (a.spec == "auto" and "v4" in pol_path.name)

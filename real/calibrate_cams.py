@@ -50,7 +50,7 @@ from rebot_lab.carry import frame_from_normal  # noqa: E402
 R_BALL = 0.020
 OUT = ROOT / "logs" / "calib"
 TOP_INTR = OUT / "top_intrinsics.json"
-ARM_ONLY_YAML = ROOT / "real" / "config" / "rebotarm_rs_arm_only.yaml"
+ARM_ONLY_YAML = spec.HW_YAML  # rebotarm_{rs,dm}_arm_only.yaml (REBOT_ARM)
 TW, TH = 1280, 720
 # paddle-centre offsets from the home paddle (m, robot base frame), face level; small moves first
 OFFSETS = [(0, 0, 0), (0.015, 0, 0), (0, 0.015, 0), (-0.015, 0, 0), (0, -0.015, 0), (0, 0, 0.02),  # tiny first:

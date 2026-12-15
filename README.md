@@ -39,6 +39,8 @@ The gripper fingers of a reBot Arm B601-RS are replaced by a printed paddle, and
 
 You don't need the robot to try it. All three demos run in MuJoCo on an ordinary Linux PC without a GPU, through the same scripts that drive the real arm. Setup takes about ten minutes, see [Run it locally](#run-it-locally).
 
+Have a B601-DM (Damiao motors)? Balancing and bouncing run on it with `REBOT_ARM=dm`, bouncing with the same shipped policy and no retraining. So far this is tested in MuJoCo only, see [B601-DM](docs/en/b601_dm.md).
+
 A few things that may be useful if you build something similar:
 
 - `source/rebot_lab/spec.py` holds every parameter (joints, limits, gains, poses, rates, observation layout). Training and deployment both read it.
@@ -301,6 +303,7 @@ Each doc also has a Chinese version (link at the top of the page).
 - [05 Training](docs/en/05_training.md): Isaac Lab environments, PPO, observations, rewards, randomization, commands
 - [Demo 1 balancing](docs/en/demo1_ball_balance.md), [Demo 2 bouncing](docs/en/demo2_ball_bounce.md), [Demo 3 rally](docs/en/demo3_table_tennis.md)
 - [Troubleshooting](docs/en/troubleshooting.md): power loss, bumped camera, new paddle
+- [B601-DM](docs/en/b601_dm.md): what differs on the Damiao version, simulation results, the first real runs
 - [Print files](hardware/README.md) and [trained policies](deploy/policies/README.md)
 - [AGENTS.md](AGENTS.md): real-robot deployment steps written for coding agents
 

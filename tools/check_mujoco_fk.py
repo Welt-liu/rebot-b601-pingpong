@@ -20,6 +20,7 @@ from rebot_lab.urdf_fk import UrdfChain, mat_to_quat_wxyz  # noqa: E402
 
 
 def main() -> None:
+    spec.require_arm("rs", what="The official-MuJoCo-model check (tools/check_mujoco_fk.py)")
     import mujoco
 
     m = mujoco.MjModel.from_xml_path(str(spec.MUJOCO_XML))

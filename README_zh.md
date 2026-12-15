@@ -39,6 +39,8 @@
 
 没有机械臂也能先玩：三个 demo 都能在普通 Linux 电脑上用 MuJoCo 跑，不用显卡，跑的就是控制真机的那套脚本。装环境大概十分钟，见[本地运行](#本地运行)。
 
+手上是 B601-DM（达妙电机版）？设 `REBOT_ARM=dm` 就能跑板球平衡和颠球，颠球用的还是仓库里同一个策略，不用重新训练。目前只在 MuJoCo 里验证过，见 [B601-DM](docs/b601_dm.md)。
+
 做类似项目的话，下面几点可能有参考价值：
 
 - 所有参数（关节、限位、增益、姿态、频率、观测顺序）都在 `source/rebot_lab/spec.py`，训练和部署读的是同一份。
@@ -298,6 +300,7 @@ sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开
 - [05 训练](docs/05_training.md)：Isaac Lab 环境、PPO、观测、奖励、随机化、训练命令
 - [Demo 1 板球平衡](docs/demo1_ball_balance.md)、[Demo 2 颠球](docs/demo2_ball_bounce.md)、[Demo 3 对打](docs/demo3_table_tennis.md)
 - [故障恢复](docs/troubleshooting.md)：断电、相机被碰、换拍子
+- [B601-DM](docs/b601_dm.md)：达妙电机版的差异、仿真结果、第一次上真机的顺序
 - [打印文件](hardware/README_zh.md)、[训练好的策略](deploy/policies/README_zh.md)
 - [AGENTS.md](AGENTS.md)：给编程 agent 看的真机部署步骤（英文）
 

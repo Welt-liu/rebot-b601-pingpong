@@ -1,7 +1,9 @@
 """Two interchangeable "robot drivers" with the same interface:
 
-  RealRebotDriver  - the real B601-RS through Seeed's reBotArm_control_py SDK (MIT mode over CAN)
-  MujocoDriver     - the official RS MuJoCo model, actuated exactly like a MIT-mode motor
+  RealRebotDriver  - the real arm through Seeed's reBotArm_control_py SDK (MIT mode): B601-RS (RobStride, SocketCAN)
+                     or, with REBOT_ARM=dm, B601-DM (Damiao, USB-CAN serial bridge; joint angles sign-flipped here so
+                     everything above the driver uses the same joint convention, spec.JOINT_SIGN)
+  MujocoDriver     - the official RS MuJoCo model (B601-DM: the bounce URDF), actuated exactly like a MIT-mode motor
 
 Every real-robot script (deploy, sysid) runs on both. Always run a script with `--backend mujoco`
 first: if it misbehaves there, it will misbehave on the arm.
@@ -162,6 +164,9 @@ class BaseDriver:
 
 
 # Real robot
+KD_MAX = 5.0 if spec.ARM == "dm" else np.inf  # Damiao MIT frames carry kd in 0..5
+
+
 def _load_sdk_rebotarm_class(sdk_root: Path):
     """Load RebotArm from the SDK *file* instead of the package.
 
@@ -176,13 +181,50 @@ def _load_sdk_rebotarm_class(sdk_root: Path):
     return module.RebotArm
 
 
+def read_motor_angles(r, tries: int = 5) -> tuple[np.ndarray, list[str]]:
+    """Every arm motor's angle (rad, this project's joint convention), read without enabling or moving anything.
+    RobStride: a parameter read (mechPos). Damiao: a feedback request. A motor that does not answer gives nan and an
+    entry in the second list: without feedback the SDK falls back to 0.0 rad, which looks exactly like the zero pose."""
+    vendor = {jc.name: jc.vendor for jc in r._all_joints}
+    q, bad = [], []
+    for name in spec.JOINT_NAMES:
+        m = r._motor_map[name]
+        try:
+            if vendor[name] == "robstride":
+                q.append(float(m.robstride_get_param_f32(0x7019)))
+                continue
+            st = None
+            for _ in range(tries):
+                m.request_feedback()
+                time.sleep(0.005)
+                r._ctrl_map[vendor[name]].poll_feedback_once()
+                st = m.get_state()
+                if st is not None:
+                    break
+            if st is None:
+                raise RuntimeError("no feedback")
+            q.append(float(st.pos))
+        except Exception as e:  # noqa: BLE001
+            bad.append(f"{name} ({str(e)[:60]})")
+            q.append(np.nan)
+    return spec.JOINT_SIGN * np.array(q), bad
+
+
+BUS_HINT = {
+    "rs": "Check the motor power / e-stop / CAN cable; if the bus is stuck ('No buffer space'): sudo ip link set can0 "
+          "down, then up again.",
+    "dm": "Check the motor power / e-stop / CAN cable and the USB-CAN adapter (the channel in "
+          "real/config/rebotarm_dm_arm_only.yaml, /dev/ttyACM0 by default: is it there and readable?).",
+}[spec.ARM]
+
+
 class RealRebotDriver(BaseDriver):
     """MIT mode: the motor itself runs tau = kp*(q_des - q) + kd*(0 - dq) at a high rate, which is what
     the ImplicitActuator in Isaac Lab simulates. Only q_des is streamed, from a background thread."""
 
     def __init__(
         self,
-        hw_yaml: str = str(Path(__file__).resolve().parent / "config" / "rebotarm_rs_arm_only.yaml"),
+        hw_yaml: str = str(spec.HW_YAML),
         sdk_root: Path = spec.SDK_ROOT,
         kp: np.ndarray = spec.MIT_KP,
         kd: np.ndarray = spec.MIT_KD,
@@ -221,20 +263,12 @@ class RealRebotDriver(BaseDriver):
         self._player = SplinePlayer(spec.NUM_JOINTS, max_speed=max_joint_speed)
 
     def check_motors(self) -> np.ndarray:
-        """Read every arm motor's position by a parameter request (no motion). Raises if ANY motor does not answer:
+        """Read every arm motor's position (no motion). Raises if ANY motor does not answer:
         without feedback the SDK falls back to 0.0 rad, which looks exactly like the zero pose (unsafe)."""
-        r = self.robot
-        q, bad = [], []
-        for name in spec.JOINT_NAMES:
-            try:
-                q.append(float(r._motor_map[name].robstride_get_param_f32(0x7019)))
-            except Exception as e:  # noqa: BLE001
-                bad.append(f"{name} ({str(e)[:60]})")
-                q.append(np.nan)
+        q, bad = read_motor_angles(self.robot)
         if bad:
-            raise RuntimeError("motor(s) not answering: " + "; ".join(bad) + ". Check the motor power / e-stop / CAN "
-                               "cable; if the bus is stuck ('No buffer space'): sudo ip link set can0 down, then up again.")
-        return np.array(q)
+            raise RuntimeError("motor(s) not answering: " + "; ".join(bad) + ". " + BUS_HINT)
+        return q
 
     def start(self) -> None:
         r = self.robot
@@ -244,17 +278,18 @@ class RealRebotDriver(BaseDriver):
         except RuntimeError:
             r.disconnect()
             raise
-        print(f"[driver] all 6 motors answer, q = {np.round(q_check, 3)} rad")
+        print(f"[driver] {spec.ARM_NAME}: all 6 motors answer, q = {np.round(q_check, 3)} rad")
         r.arm.mode_mit()
         if r.has_gripper:
             r.gripper.mode_mit()
-        q0 = np.asarray(r.arm.get_positions(), dtype=float)[: spec.NUM_JOINTS]
+        q0 = spec.JOINT_SIGN * np.asarray(r.arm.get_positions(), dtype=float)[: spec.NUM_JOINTS]
         lo, hi = spec.URDF_JOINT_LIMITS[:, 0] - 0.2, spec.URDF_JOINT_LIMITS[:, 1] + 0.2
         if np.any(q0 < lo) or np.any(q0 > hi):
             r.disconnect()
             raise RuntimeError(
                 f"measured joint angles {np.round(q0, 3)} are outside the URDF limits: zero offsets are wrong "
-                "or a motor did not answer. Re-run the SDK zero calibration (example/2_zero_and_read.py)."
+                f"or a motor did not answer (or REBOT_ARM={spec.ARM} is the wrong arm). Re-run the SDK zero calibration "
+                "(example/2_zero_and_read.py)."
             )
         print(f"[driver] connected, q0 = {np.round(q0, 3)} rad")
         self._target = q0.copy()
@@ -289,10 +324,11 @@ class RealRebotDriver(BaseDriver):
             self._sent = self._sent + np.clip(goal - self._sent, -step, step)
             vel = zeros
         tau = friction_ff(vel, self.fric_scale)
-        r.arm.send_mit(self._sent, vel=vel, kp=self.kp, kd=self.kd, tau=tau)
+        S = spec.JOINT_SIGN  # this project's joint convention -> the motors' (B601-DM: every joint flipped)
+        r.arm.send_mit(S * self._sent, vel=S * vel, kp=self.kp, kd=np.minimum(self.kd, KD_MAX), tau=S * tau)
         if self._gripper_hold is not None:
             r.gripper.send_mit(self._gripper_hold)
-        q = np.asarray(r.arm.get_positions(), dtype=float)[: spec.NUM_JOINTS]
+        q = S * np.asarray(r.arm.get_positions(), dtype=float)[: spec.NUM_JOINTS]
         t = time.perf_counter()
         if np.any(np.abs(q - self._q) > 0.25):  # > 0.25 rad in one loop = bad reading, not motion
             self.glitches += 1
@@ -300,9 +336,9 @@ class RealRebotDriver(BaseDriver):
         dq = self._vel.update(q, t)
         if self._rows is not None and self.log_torque:  # the motors' own feedback (MIT reply), already cached: no CAN
             tq, tr = [], []
-            for name in spec.JOINT_NAMES:
+            for name, sgn in zip(spec.JOINT_NAMES, S):
                 st = r._motor_map[name].get_state()
-                tq.append(st.torq if st is not None else np.nan)
+                tq.append(sgn * st.torq if st is not None else np.nan)
                 tr.append(st.t_rotor if st is not None else np.nan)
         with self._lock:
             self._q, self._dq, self._t = q, dq, t
@@ -391,7 +427,18 @@ class MujocoDriver(BaseDriver):
         import mujoco.viewer
 
         self.mj = mujoco
-        self.m = mujoco.MjModel.from_xml_path(str(xml))
+        if xml is None:  # B601-DM: no official MuJoCo model here -> the arm of the bounce scene (training URDF + paddle)
+            sys.path.insert(0, str(ROOT / "tools"))
+            from mujoco_bounce_scene import build_model
+
+            self.m = build_model(with_ball=False)
+            for n, lim in zip(spec.JOINT_NAMES, spec.URDF_JOINT_LIMITS):  # the URDF has only the policy's window
+                self.m.jnt_range[self.m.joint(n).id] = lim
+            self.m.dof_damping[:] = 0.0  # build_model added the MIT kd; it is added again below
+            self.model_name = spec.BOUNCE_URDF.name
+        else:
+            self.m = mujoco.MjModel.from_xml_path(str(xml))
+            self.model_name = Path(xml).name
         self.m.opt.timestep = physics_dt
         # The official rs_arm.xml lets base_link and link1 collide: MuJoCo only skips parent-child contacts when
         # the parent is not welded to the world, and base_link is. Those contacts lock joint 1 completely.
@@ -427,7 +474,7 @@ class MujocoDriver(BaseDriver):
 
     def start(self) -> None:
         self._vel.update(self._q, self.d.time)
-        print(f"[mujoco] model {Path(spec.MUJOCO_XML).name}, q0 = {np.round(self._q, 3)}")
+        print(f"[mujoco] model {self.model_name}, q0 = {np.round(self._q, 3)}")
 
     def _inner_loop(self) -> None:  # one "SDK loop" period
         step = self.max_joint_speed * self.loop_dt
@@ -491,7 +538,7 @@ def add_driver_args(parser) -> None:
     g = parser.add_argument_group("robot")
     g.add_argument("--backend", choices=["mujoco", "real"], default="mujoco",
                    help="mujoco = dry run on the official MuJoCo model (default), real = the arm")
-    g.add_argument("--hw-config", default=str(Path(__file__).resolve().parent / "config" / "rebotarm_rs_arm_only.yaml"),
+    g.add_argument("--hw-config", default=str(spec.HW_YAML),
                    help="SDK hardware yaml (default: the arm-only copy, the gripper motor is never connected)")
     g.add_argument("--loop-hz", type=float, default=200.0, help="rate of the MIT command/feedback loop")
     g.add_argument("--max-joint-speed", type=float, default=spec.REACH.MAX_JOINT_SPEED,

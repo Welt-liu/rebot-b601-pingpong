@@ -45,7 +45,7 @@ from rebot_lab import spec  # noqa: E402
 from rebot_lab.balance import (BalanceGains, BallPlateController, TiltShaper, ball_offset,  # noqa: E402
                                check_tilt_map, tilt_map)
 
-ARM_ONLY_YAML = ROOT / "real" / "config" / "rebotarm_rs_arm_only.yaml"
+ARM_ONLY_YAML = spec.HW_YAML  # rebotarm_{rs,dm}_arm_only.yaml (REBOT_ARM)
 J4, J6 = 3, 5  # joint indices that tilt the paddle at the catch pose
 Q_BASE = spec.CATCH.DEFAULT_JOINT_POS.copy()
 
@@ -167,6 +167,10 @@ class SimRig(BaseDriver):
         self.qadr = np.array([m.joint(n).qposadr[0] for n in spec.JOINT_NAMES])
         self.vadr = np.array([m.joint(n).dofadr[0] for n in spec.JOINT_NAMES])
         self.act = np.array([m.actuator(f"{n}_motor").id for n in spec.JOINT_NAMES])
+        # the torque limit is applied in tick() to the whole MIT torque, as the motor does; the URDF import also turned
+        # <limit effort> into joint force ranges, which would cut the actuator part alone
+        m.jnt_actfrclimited[[m.joint(n).id for n in spec.JOINT_NAMES]] = 0
+        m.actuator_ctrllimited[self.act] = 0
         m.dof_frictionloss[self.vadr] = a.sim_joint_friction
         bid = m.body("ball").id
         bj = m.body_jntadr[bid]
@@ -401,7 +405,11 @@ class SimRig(BaseDriver):
                     + friction_ff(self._vcur, self.fric_scale)
                 if self.grav_comp is not None:
                     tau = tau + self.grav_comp(self)  # torque feed-forward (MIT tau): gravity of the arm + paddle
-                self.d.ctrl[self.act] = np.clip(tau, -spec.EFFORT_LIMIT, spec.EFFORT_LIMIT)
+                # the motor limits kp e + kd (v_d - dq) + ff as a whole; -kd dq is the joint damping here, so the
+                # actuator part may go beyond the limit by exactly that much (clipping it alone wrongly caps fast
+                # moves: with kd v_d = 5 x 1.5 the DM-4310 wrist would have nothing left at 7 Nm)
+                damp = self._kd * self.d.qvel[self.vadr]
+                self.d.ctrl[self.act] = np.clip(tau, -spec.EFFORT_LIMIT + damp, spec.EFFORT_LIMIT + damp)
                 if self.pre_step is not None:
                     self.pre_step()
                 self.mj.mj_step(self.m, self.d)

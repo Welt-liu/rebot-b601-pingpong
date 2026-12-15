@@ -18,7 +18,7 @@
 Safety:
   * the arm must START at the zero pose (all joints within --zero-tol of 0 rad, the SDK's folded rest pose);
     otherwise the script refuses to move. It never re-zeroes / calibrates a motor.
-  * motor 7 (gripper) is never touched: real/config/rebotarm_rs_arm_only.yaml has no gripper group.
+  * motor 7 (gripper) is never touched: real/config/rebotarm_{rs,dm}_arm_only.yaml has no gripper group.
   * minimum-jerk moves with a peak joint speed of --max-vel rad/s (default 0.3), MIT kp/kd = SDK defaults.
   * you confirm in the terminal before every move; Ctrl+C at any time = slow move back to the zero pose, then the
     motors are disabled.
@@ -42,7 +42,7 @@ from drivers import MujocoDriver, RealRebotDriver  # noqa: E402
 
 from rebot_lab import spec  # noqa: E402
 
-ARM_ONLY_YAML = ROOT / "real" / "config" / "rebotarm_rs_arm_only.yaml"
+ARM_ONLY_YAML = spec.HW_YAML  # rebotarm_{rs,dm}_arm_only.yaml (REBOT_ARM)
 TARGETS = {"catch": spec.CATCH.DEFAULT_JOINT_POS, "bounce": spec.BOUNCE.DEFAULT_JOINT_POS, "rest": spec.REST_JOINT_POS,
            "return": spec.RETURN.DEFAULT_JOINT_POS}  # return: the lob rally's ready pose, as the deploy holds it (- d)
 

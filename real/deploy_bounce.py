@@ -172,6 +172,15 @@ class Bouncer:
         self.arm, self.src, self.now, self.policy, self.model, self.a, self.log = arm, src, now_fn, policy, model, a, log
         self.Rcb, self.tcb, self.d = load_cal(cal)
         self.ema = EmaJointTargets(spec.BOUNCE.JOINT_LIMITS, spec.BOUNCE.EMA_ALPHA)
+        # A policy trained on another arm (the shipped ones: B601-RS) on this one: same joint convention, but the
+        # paddle sits elsewhere at the same joint angles. The ball goes into the policy relative to where ITS arm's
+        # paddle would be (B601-DM: the DM paddle home is 37 mm behind and 8 mm below the RS one).
+        pol_arm = getattr(a, "policy_arm", "rs")
+        p_pol = UrdfChain(spec.bounce_urdf(pol_arm), tip_link=spec.PADDLE_LINK).fk(HOME)[:3, 3]
+        self.ball_shift = model.paddle(HOME)[0] - p_pol
+        if pol_arm != spec.ARM:
+            print(f"policy trained on the B601-{pol_arm.upper()}, running on the {spec.ARM_NAME}: ball observation "
+                  f"shifted by {np.round(-1000 * self.ball_shift, 1).tolist()} mm", flush=True)
         self.ekf = BallEKF(ball_radius=spec.BOUNCE.BALL_RADIUS, restitution=a.ekf_restitution, gravity=a.ekf_gravity)
         self.meas_sigma = a.meas_sigma_mm / 1000.0
         self.pad_prev = None
@@ -192,6 +201,10 @@ class Bouncer:
         self.pad_hist: deque = deque(maxlen=40)  # (time, center, normal, velocity) for BallEKF (paddle_fn)
         self.phase = "wait"
         self.recent: list[float] = []  # times of accepted measurements (start condition)
+
+    def observation(self, qv, dq, p, v) -> np.ndarray:
+        """Policy input: joint pos (rel. home), joint vel, ball pos / vel in the base frame (the policy's arm), last action."""
+        return np.concatenate([qv - HOME, dq, p - self.ball_shift, v, self.ema.last_raw]).astype(np.float32)
 
     def to_base(self, m):
         """(base-frame ball point, unit camera->ball ray in the base frame) of a message, or None.
@@ -501,7 +514,7 @@ class Bouncer:
             if np.linalg.norm(p[:2] - self.model.paddle(HOME)[0][:2]) > 0.25:
                 reason = "ball out of reach"
                 break
-            obs = np.concatenate([qv - HOME, dq, p, v, self.ema.last_raw]).astype(np.float32)
+            obs = self.observation(qv, dq, p, v)
             raw = self.policy(obs)
             target = self.ema(raw)
             self.send(target, shadow)
@@ -656,7 +669,7 @@ class Bouncer:
                     if t_rest is not None and now() - t_rest > 1.0:
                         end = "ball at rest on the face"
                 if end is None:
-                    obs = np.concatenate([qv - HOME, dq, p, v, self.ema.last_raw]).astype(np.float32)
+                    obs = self.observation(qv, dq, p, v)
                     target = self.ema(self.policy(obs))
                     if prev_vz is not None and prev_vz < -0.3 and v[2] > 0.3 and rel[2] < 0.06:
                         hits_now += 1
@@ -722,6 +735,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--backend", choices=["mujoco", "real"], default="mujoco")
     ap.add_argument("--policy", type=Path, required=True, help=".npz (tools/onnx_to_npz.py) or .onnx with a .npz next to it")
+    ap.add_argument("--policy-arm", choices=["rs", "dm"], default="rs",
+                    help="arm the policy was trained on (the shipped policies: rs); the arm itself is REBOT_ARM")
     ap.add_argument("--mode", choices=["run", "shadow", "relay", "relay-shadow"], default="run",
                     help="shadow: the policy runs on the real ball but the arm holds home (check the actions first); "
                          "relay: wrist-camera balance catches and centers the ball, then the policy bounces it, and "
