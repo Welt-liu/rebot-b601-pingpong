@@ -4,7 +4,7 @@ Notes for a coding agent (Claude Code, Codex, Cursor, ...) that is helping someo
 
 ## B601-DM (Damiao motors)
 
-If the user has a B601-DM instead of a B601-RS: every terminal needs `export REBOT_ARM=dm` (also for MuJoCo runs). Only balancing and bouncing are supported; the rally and reach refuse to start. The bus is the USB-CAN serial bridge `/dev/ttyACM0` (`real/config/rebotarm_dm_arm_only.yaml`), not `can0`, so skip the CAN bring-up. The DM support has only been tested in MuJoCo: before the first motion go through [docs/en/b601_dm.md](docs/en/b601_dm.md#first-real-runs) in order (zero pose, read-only direction check with `real/read_joints.py`, then `goto_pose.py`), and stop if any joint reads with the wrong sign. Wherever the rules below say `can0`, read the DM's serial port.
+If the user has a B601-DM instead of a B601-RS: every terminal needs `export REBOT_ARM=dm` (also for MuJoCo runs). Only balancing and bouncing are supported; the rally and reach refuse to start. The bus is the USB-CAN serial bridge `/dev/ttyACM0` (`real/config/rebotarm_dm_arm_only.yaml`), not `can0`, so skip the CAN bring-up. The DM support has only been tested in MuJoCo: before the first motion go through [docs/en/b601_dm.md](docs/en/b601_dm.md#first-real-runs) in order (zero pose, read-only direction check with `real/read_joints.py`, then `goto_pose.py`), and stop if any joint reads with the wrong sign. For bouncing on the DM, follow [docs/b601_dm_bounce.md](docs/b601_dm_bounce.md) stage by stage: each stage has a pass criterion, and a failed one means stop and send the logs back. Wherever the rules below say `can0`, read the DM's serial port.
 
 ## Rules for the real arm
 
