@@ -312,6 +312,11 @@ def main() -> None:
         _, q, _ = drv.state()
         print(f"reached: {np.round(q, 4)} rad, error {np.round(np.degrees(q - q_goal), 2)} deg "
               "(a few degrees on joint3/joint4 = gravity sag of the pure PD, expected)")
+        from rebot_lab.urdf_fk import UrdfChain
+
+        c = UrdfChain(spec.BOUNCE_URDF, tip_link=spec.PADDLE_LINK).fk(q)[:3, 3]
+        print(f"paddle face centre from the measured joints (FK, {spec.BOUNCE_URDF.name}): {np.round(c, 4)} m in the "
+              "base frame; measure the real one with a ruler to check where the paddle is mounted")
         if a.level or a.record > 0 or a.light_test or a.level_check:
             q_goal, _ = level_paddle(drv, q_goal, a.max_vel, real=a.backend == "real")
         if a.level_check:

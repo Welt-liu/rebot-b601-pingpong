@@ -754,6 +754,9 @@ def main() -> None:
                          "limited to --max-joint-speed, velocity target 0 (the kd term brakes). spline: smooth playback "
                          "with velocity feed-forward (smoother, but NOT the dynamics the policy learned)")
     ap.add_argument("--spline-delay-ms", type=float, default=25.0)
+    ap.add_argument("--servo-log", action="store_true",
+                    help="also save the 200 Hz motor loop (sent and measured joints; real arm: + motor torque and rotor "
+                         "temperature) as <log>_servo.npz, for tools/servo_report.py")
     ap.add_argument("--cams", choices=["calib", "tracker"], default="calib",
                     help="calib (default, 2026-12-06 setup): tools/ball_stream.py sends the ball in the base frame "
                          "(extrinsics from real/calibrate_cams.py), the joint leveling offset comes from "
@@ -911,6 +914,12 @@ def main() -> None:
         bb.apply_servo(arm, a.servo == "spline", spec.MIT_KD, smooth=a.servo == "spline")
         arm._player.delay = a.spline_delay_ms / 1000.0
         bouncer = Bouncer(arm, src, now_fn, policy, model, cal, a, log)
+        clock = getattr(arm, "clock", time.perf_counter)  # the motor log's time base
+        servo_marks = {}
+        if a.servo_log and hasattr(arm, "start_servo_log"):
+            arm.log_torque = True  # real driver: each loop step also carries the motors' torque and temperature
+            arm.start_servo_log()
+            servo_marks["setup"] = clock()
         relay = a.mode.startswith("relay")
         if relay:
             flog_relay = open(log_path.with_name(log_path.stem + "_relay.csv"), "w", newline="")
@@ -960,6 +969,8 @@ def main() -> None:
             if not ask(f"{what}. Ready?"):
                 return
         rng = np.random.default_rng(a.seed)
+        if servo_marks:
+            servo_marks["bounce"] = clock()
         results = []
         if relay:
             if sim is not None:  # MuJoCo: ball put on (or dropped onto) the leveled paddle at random spots, again and again
@@ -1004,6 +1015,11 @@ def main() -> None:
     finally:
         if sim is not None and a.sim_err_log is not None and "bouncer" in locals() and bouncer.log_err:
             np.save(a.sim_err_log, np.array(bouncer.log_err))
+        if a.servo_log and locals().get("servo_marks") and hasattr(arm, "save_servo_log"):
+            servo_marks["end"] = clock()
+            servo_path = log_path.with_name(log_path.stem + "_servo.npz")
+            arm.save_servo_log(servo_path, servo_marks)
+            print(f"motor loop log: {servo_path}  (python3 tools/servo_report.py {servo_path.relative_to(ROOT)})")
         flog.close()
         if "flog_raw" in locals():
             flog_raw.close()
