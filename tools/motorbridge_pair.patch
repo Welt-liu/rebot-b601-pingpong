@@ -1,0 +1,314 @@
+B601-DM combined host-side patch for motorbridge v0.5.0.
+Upstream license follows.
+
+MIT License
+
+Copyright (c) 2026 motorbridge
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--- a/motor_vendors/damiao/src/motor.rs
++++ b/motor_vendors/damiao/src/motor.rs
+@@ -244,7 +244,7 @@
+     pub model: String,
+     bus: Arc<dyn CanBus>,
+     limits: PvTLimits,
+-    state: Mutex<Option<(MotorFeedbackState, Instant)>>,
++    state: Mutex<Option<(MotorFeedbackState, Instant, Option<u64>)>>,
+     // Software-side guard for set-zero sequencing:
+     // set_zero_position() is allowed only after disable() was issued.
+     disabled_hint: AtomicBool,
+@@ -742,7 +742,24 @@
+         self.state
+             .lock()
+             .ok()
+-            .and_then(|s| s.map(|(state, _)| state))
++            .and_then(|s| s.map(|(state, _, _)| state))
++    }
++
++    pub fn latest_state_with_age(&self) -> Option<(MotorFeedbackState, Duration)> {
++        self.state.lock().ok()?.map(|(state, ts, _)| (state, ts.elapsed()))
++    }
++
++    pub fn serial_pair(&self, id: u16) -> Option<[u64; 7]> {
++        if id != self.feedback_id {
++            return None;
++        }
++        // Hold the cache stable while comparing to the latest parsed ordinal.
++        let guard = self.state.lock().ok()?;
++        let (state, stamp, ordinal) = guard.as_ref()?;
++        if state.arbitration_id != u32::from(id) || u16::from(state.can_id) != self.motor_id {
++            return None;
++        }
++        motor_core::dm_serial::frame_pair(id, Some((*stamp, (*ordinal)?)))
+     }
+
+     pub fn request_fresh_state(&self, timeout: Duration) -> Result<Option<MotorFeedbackState>> {
+@@ -750,7 +767,7 @@
+         self.request_motor_feedback()?;
+         let deadline = request_at + timeout;
+         loop {
+-            if let Some((state, ts)) = self
++            if let Some((state, ts, _)) = self
+                 .state
+                 .lock()
+                 .map_err(|_| MotorError::Io("state lock poisoned".to_string()))?
+@@ -830,7 +847,7 @@
+         self.state
+             .lock()
+             .map_err(|_| MotorError::Io("state lock poisoned".to_string()))?
+-            .replace((state, Instant::now()));
++            .replace((state, Instant::now(), motor_core::dm_serial::take_serial_ordinal(&frame)));
+         Ok(())
+     }
+     pub fn get_register_f32(&self, rid: u8, timeout: Duration) -> Result<f32> {
+--- a/motor_abi/src/state_ffi.rs
++++ b/motor_abi/src/state_ffi.rs
+@@ -121,3 +121,63 @@
+     }
+     0
+ }
++
++// Same decoded state as get_state, plus age since this status was received by the SDK.
++#[unsafe(no_mangle)]
++pub extern "C" fn rebot_dm_state_age(
++    motor: *mut MotorHandle, out_state: *mut MotorState, age_seconds: *mut f64
++) -> i32 {
++    if motor.is_null() || out_state.is_null() || age_seconds.is_null() {
++        return -1;
++    }
++    let motor = lock_motor_inner!(motor, "motor is null");
++    let MotorHandleInner::Damiao(m) = &*motor else { return -1 };
++    let Some((s, age)) = m.latest_state_with_age() else { return 0 };
++    unsafe {
++        *out_state = MotorState {
++            has_value: 1, can_id: s.can_id, arbitration_id: s.arbitration_id,
++            status_code: s.status_code, pos: s.pos, vel: s.vel, torq: s.torq,
++            t_mos: s.t_mos, t_rotor: s.t_rotor
++        };
++        *age_seconds = age.as_secs_f64();
++    }
++    1
++}
++
++// The caller provides six configured feedback IDs and nine output counters.
++#[unsafe(no_mangle)]
++pub extern "C" fn rebot_dm_serial_counts(ids: *const [u16; 6], out: *mut [u64; 9]) -> i32 {
++    if ids.is_null() || out.is_null() {
++        return -1;
++    }
++    unsafe { motor_core::dm_serial::serial_counts(&*ids, &mut *out) };
++    0
++}
++
++// out = [count, older_le, newest_le, older_age_ns, newest_age_ns].
++// Times refer to host serial parsing, not CAN generation or SDK state dispatch.
++#[unsafe(no_mangle)]
++pub extern "C" fn rebot_dm_frame_pair(feedback_id: u16, out: *mut [u64; 5]) -> i32 {
++    if out.is_null() {
++        return -1;
++    }
++    let Some(pair) = motor_core::dm_serial::frame_pair(feedback_id, None) else { return -1 };
++    unsafe { (*out).copy_from_slice(&pair[..5]) };
++    0
++}
++
++// First five words as above. [5] is one only for disjoint serial reads.
++// [6] is one only when the SDK has published the last parsed frame.
++#[unsafe(no_mangle)]
++pub extern "C" fn rebot_dm_frame_pair_v2(
++    motor: *mut MotorHandle, feedback_id: u16, out: *mut [u64; 7],
++) -> i32 {
++    if motor.is_null() || out.is_null() {
++        return -1;
++    }
++    let motor = lock_motor_inner!(motor, "motor is null");
++    let MotorHandleInner::Damiao(m) = &*motor else { return -1 };
++    let Some(pair) = m.serial_pair(feedback_id) else { return -1 };
++    unsafe { *out = pair };
++    0
++}
+--- a/motor_core/src/dm_serial.rs
++++ b/motor_core/src/dm_serial.rs
+@@ -4,11 +4,72 @@
+ use std::collections::VecDeque;
+ use std::io::{Read, Write};
+ use std::sync::Mutex;
++use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+ use std::time::{Duration, Instant};
+
+ const TX_FRAME_LEN: usize = 30;
+ const RX_FRAME_LEN: usize = 16;
+
++// The tracker owns one serial bus per process. Count at the serial layer, before dispatch.
++static RX_BYTES: AtomicU64 = AtomicU64::new(0);
++static BAD_HEADERS: AtomicU64 = AtomicU64::new(0);
++static READ_ERRORS: AtomicU64 = AtomicU64::new(0);
++static RX_STANDARD: [AtomicU64; 2048] = [const { AtomicU64::new(0) }; 2048];
++
++// Same process-wide, single-bus scope as RX_STANDARD. Capture parser order,
++// including two frames returned by one read, before background SDK dispatch.
++#[derive(Clone, Copy)]
++struct Parsed {
++    payload: u64,
++    stamp: Instant,
++    read_end: u64,  // includes any following bytes in the same read()
++    frame_end: u64,
++}
++type FramePair = [Option<Parsed>; 2];
++static PAIRS: [Mutex<FramePair>; 6] = [const { Mutex::new([None; 2]) }; 6];
++
++// The SDK dispatches each recv() result on the receiving thread. Background
++// and explicit polling can interleave, so dispatch time alone cannot identify
++// the frame. Bind the ordinal to the exact frame without changing CanFrame.
++thread_local! {
++    static DISPATCH: std::cell::Cell<Option<(u32, [u8; 8], u64)>> =
++        const { std::cell::Cell::new(None) };
++}
++
++pub fn take_serial_ordinal(frame: &CanFrame) -> Option<u64> {
++    let (id, data, ordinal) = DISPATCH.with(|slot| slot.take())?;
++    (frame.arbitration_id == id && frame.data == data).then_some(ordinal)
++}
++
++pub fn frame_pair(id: u16, decoded: Option<(Instant, u64)>) -> Option<[u64; 7]> {
++    let pair = PAIRS.get(id.wrapping_sub(0x11) as usize)?.lock().ok()?;
++    let now = Instant::now();
++    let mut out = [0u64; 7];
++    out[0] = RX_STANDARD[id as usize].load(Relaxed);
++    for (i, frame) in pair.iter().enumerate() {
++        if let Some(frame) = frame {
++            out[1 + i] = frame.payload;
++            out[3 + i] = now.duration_since(frame.stamp).as_nanos() as u64;
++        }
++    }
++    if let [Some(first), Some(last)] = *pair {
++        out[5] = u64::from(last.frame_end.saturating_sub(first.read_end) >= RX_FRAME_LEN as u64);
++    }
++    if let (Some((stamp, ordinal)), Some(last)) = (decoded, pair[1]) {
++        out[6] = u64::from(ordinal == out[0] && stamp >= last.stamp);
++    }
++    Some(out)
++}
++
++pub fn serial_counts(ids: &[u16; 6], out: &mut [u64; 9]) {
++    out[0] = RX_BYTES.load(Relaxed);
++    out[1] = BAD_HEADERS.load(Relaxed);
++    out[2] = READ_ERRORS.load(Relaxed);
++    for (slot, id) in out[3..].iter_mut().zip(ids) {
++        *slot = RX_STANDARD.get(*id as usize).map_or(0, |n| n.load(Relaxed));
++    }
++}
++
+ struct Inner {
+     port: Box<dyn SerialPort>,
+     rx_buf: VecDeque<u8>,
+@@ -69,30 +130,19 @@
+     }
+
+     fn try_parse_rx(buf: &mut VecDeque<u8>) -> Option<CanFrame> {
+-        while let Some(&first) = buf.front() {
+-            if first == 0xAA {
+-                break;
+-            }
+-            let _ = buf.pop_front();
+-        }
+         while buf.len() >= RX_FRAME_LEN {
+-            if buf.front().copied() != Some(0xAA) {
+-                let _ = buf.pop_front();
++            if buf[0] != 0xAA {
++                buf.pop_front();
+                 continue;
+             }
+-            let mut raw = [0u8; RX_FRAME_LEN];
+-            for (i, b) in buf.iter().take(RX_FRAME_LEN).enumerate() {
+-                raw[i] = *b;
+-            }
+-            for _ in 0..RX_FRAME_LEN {
+-                let _ = buf.pop_front();
+-            }
+-
+-            if raw[15] != 0x55 {
++            if buf[1] != 0x11 || buf[15] != 0x55 || (buf[2] & 0x3F) > 8 {
++                BAD_HEADERS.fetch_add(1, Relaxed);
++                buf.pop_front();
+                 continue;
+             }
+-            if raw[1] != 0x11 {
+-                continue;
++            let mut raw = [0u8; RX_FRAME_LEN];
++            for (byte, received) in raw.iter_mut().zip(buf.drain(..RX_FRAME_LEN)) {
++                *byte = received;
+             }
+             let flags = raw[2];
+             let dlc = flags & 0x3F;
+@@ -104,6 +154,26 @@
+             let arbitration_id = u32::from_le_bytes([raw[3], raw[4], raw[5], raw[6]]);
+             let mut data = [0u8; 8];
+             data.copy_from_slice(&raw[7..15]);
++            DISPATCH.with(|slot| slot.set(None));
++            if !is_extended && dlc == 8 {
++                if let Some(counter) = RX_STANDARD.get(arbitration_id as usize) {
++                    if let Some(lock) = PAIRS.get(arbitration_id.wrapping_sub(0x11) as usize) {
++                        let mut pair = lock.lock().unwrap_or_else(|e| e.into_inner());
++                        let read_end = RX_BYTES.load(Relaxed);
++                        pair[0] = pair[1];
++                        pair[1] = Some(Parsed {
++                            payload: u64::from_le_bytes(data),
++                            stamp: Instant::now(),
++                            read_end,
++                            frame_end: read_end.saturating_sub(buf.len() as u64),
++                        });
++                        let ordinal = counter.fetch_add(1, Relaxed).wrapping_add(1);
++                        DISPATCH.with(|slot| slot.set(Some((arbitration_id, data, ordinal))));
++                    } else {
++                        counter.fetch_add(1, Relaxed);
++                    }
++                }
++            }
+             return Some(CanFrame {
+                 arbitration_id,
+                 data,
+@@ -130,12 +200,16 @@
+         let mut tmp = [0u8; 256];
+         match inner.port.read(&mut tmp) {
+             Ok(n) if n > 0 => {
++                RX_BYTES.fetch_add(n as u64, Relaxed);
+                 inner.rx_buf.extend(tmp[..n].iter().copied());
+                 Ok(true)
+             }
+             Ok(_) => Ok(false),
+             Err(e) if e.kind() == std::io::ErrorKind::TimedOut => Ok(false),
+-            Err(e) => Err(MotorError::Io(format!("dm-serial read failed: {e}"))),
++            Err(e) => {
++                READ_ERRORS.fetch_add(1, Relaxed);
++                Err(MotorError::Io(format!("dm-serial read failed: {e}")))
++            }
+         }
+     }
+ }
+@@ -175,7 +249,7 @@
+             }
+
+             if Instant::now() >= deadline {
+-                return Ok(None);
++                return Ok(Self::try_parse_rx(&mut inner.rx_buf));
+             }
+         }
+     }

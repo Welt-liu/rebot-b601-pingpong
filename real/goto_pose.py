@@ -10,18 +10,18 @@
     # 4) bounce pose, paddle face leveled (closed loop on the measured joints), then record the D435i (infrared
     #    90 Hz stereo by default, --record-d435 color for colour) + the top camera (tools/two_camera_capture.py +
     #    tools/two_cam_coverage.py), as many times as wanted, all in this terminal
-    python real/goto_pose.py --backend real --record 25
+    python real/goto_pose.py --backend real --target bounce --record 25
     # 5) bounce pose, face levelled, then find the TRUE level with the ball (keys w/s/a/d raise the side it rolls
-    #    to by 0.1 deg) or compare the shown tilt with a spirit level on the face
-    python real/goto_pose.py --backend real --level-check
+    #    to by 0.2 deg) or compare the shown tilt with a spirit level on the face
+    python real/goto_pose.py --backend real --target bounce --level-check
 
 Safety:
   * the arm must START at the zero pose (all joints within --zero-tol of 0 rad, the SDK's folded rest pose);
     otherwise the script refuses to move. It never re-zeroes / calibrates a motor.
   * motor 7 (gripper) is never touched: real/config/rebotarm_{rs,dm}_arm_only.yaml has no gripper group.
   * minimum-jerk moves with a peak joint speed of --max-vel rad/s (default 0.3), MIT kp/kd = SDK defaults.
-  * you confirm in the terminal before every move; Ctrl+C at any time = slow move back to the zero pose, then the
-    motors are disabled.
+  * read the initial pose before asking permission. Only after authorized startup does shutdown attempt to fold
+    the arm and disable the motors.
 """
 
 from __future__ import annotations
@@ -272,7 +272,7 @@ def main() -> None:
                     help="at the pose, level the paddle face (closed loop on the measured joints); on with --record")
     ap.add_argument("--level-check", action="store_true",
                     help="level the face, then find the TRUE level: keys w/s/a/d raise the side the ball rolls to by "
-                         "0.1 deg; also shows the face tilt (robot x / y) from the measured joints to compare with a "
+                         "0.2 deg; also shows the face tilt (robot x / y) from the measured joints to compare with a "
                          "spirit level / phone level")
     ap.add_argument("--level-start", type=float, nargs=2, default=(0.0, 0.0), metavar=("X", "Y"),
                     help="--level-check: start from this tilt (deg vs the kinematic level; + = the +x / +y side lower)")
@@ -291,9 +291,14 @@ def main() -> None:
     else:
         drv = MujocoDriver(realtime=True, viewer=a.viewer, max_joint_speed=1.0)
     print(f"backend: {a.backend} | target '{a.target}' = {np.round(q_goal, 4)} rad | peak speed {a.max_vel} rad/s")
-    drv.start()
+    started = False
     try:
-        _, q0, _ = drv.state()
+        if a.backend == "real":
+            q0 = drv.prepare()
+        else:
+            drv.start()
+            started = True
+            _, q0, _ = drv.state()
         print(f"measured start pose: {np.round(q0, 4)} rad  (deg: {np.round(np.degrees(q0), 1)})")
         if a.backend == "real" and a.target != "rest" and np.any(np.abs(q0) > a.zero_tol):
             bad = [spec.JOINT_NAMES[i] for i in np.nonzero(np.abs(q0) > a.zero_tol)[0]]
@@ -302,9 +307,14 @@ def main() -> None:
             return
         dq = q_goal - q0
         print(f"move: {np.round(dq, 3)} rad, about {max(0.5, 1.875 * np.max(np.abs(dq)) / a.max_vel):.1f} s")
-        if not ask(f"Move to the '{a.target}' pose now? Keep a hand on the emergency stop."):
+        prompt = (f"Enable J1-J6 and move to '{a.target}', with return to rest at exit? Hand on the emergency stop."
+                  if a.backend == "real" else f"Move the simulated arm to '{a.target}'?")
+        if not ask(prompt):
             print("not moving.")
             return
+        if a.backend == "real":
+            drv.start(zero_tol=None if a.target == "rest" else a.zero_tol)
+            started = True
         drv.ramp_to(q_goal, max_vel=a.max_vel)
         if a.target == "rest":
             print("at the zero pose; disabling the motors (support the arm if it could sag).")
@@ -372,7 +382,8 @@ def main() -> None:
     except KeyboardInterrupt:
         print("\nCtrl+C")
     finally:
-        drv.shutdown()  # slow move back to the zero pose, then disable
+        if started:
+            drv.shutdown()
 
 
 if __name__ == "__main__":

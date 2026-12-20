@@ -9,6 +9,7 @@ Every real-robot script (deploy, sysid) runs on both. Always run a script with `
 first: if it misbehaves there, it will misbehave on the arm.
 
 Interface
+    prepare() -> q          real arm only, read six angles and close the bus before asking for consent
     start()                 connect, enable, hold the current pose
     state() -> (t, q, dq)   latest joint angles (rad) and finite-difference velocities (rad/s)
     command(q_target)       new joint position target (clamped to limits, rate limited)
@@ -24,6 +25,7 @@ import importlib.util
 import sys
 import threading
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 import numpy as np
@@ -210,6 +212,23 @@ def read_motor_angles(r, tries: int = 5) -> tuple[np.ndarray, list[str]]:
     return spec.JOINT_SIGN * np.array(q), bad
 
 
+def close_readonly(r) -> None:
+    """Release the SDK connection without issuing shutdown or disable commands."""
+    # MotorBridge motor handles also own the serial port. Dropping the Python
+    # dict or closing only the controller leaves the next connect() with EBUSY.
+    # ExitStack runs in reverse: close buses, free all motors, free controllers.
+    with ExitStack() as cleanup:
+        for ctrl in r._ctrl_map.values():
+            cleanup.callback(ctrl.close)
+        for motor in r._motor_map.values():
+            cleanup.callback(motor.close)
+        for ctrl in r._ctrl_map.values():
+            cleanup.callback(ctrl.close_bus)
+        r._motor_map.clear()
+        r._ctrl_map.clear()
+        r._connected = False
+
+
 BUS_HINT = {
     "rs": "Check the motor power / e-stop / CAN cable; if the bus is stuck ('No buffer space'): sudo ip link set can0 "
           "down, then up again.",
@@ -235,6 +254,11 @@ class RealRebotDriver(BaseDriver):
         super().__init__(joint_limits, max_joint_speed)
         RebotArm = _load_sdk_rebotarm_class(Path(sdk_root))
         self.robot = RebotArm(hw_yaml)
+        # enable_all affects every motor registered with the controller.
+        joints = self.robot._all_joints
+        if (self.robot.has_gripper or tuple(j.name for j in joints) != spec.JOINT_NAMES
+                or any(j.motor_id == 7 for j in joints)):
+            raise ValueError("Use the arm-only hardware config with J1-J6 and no gripper")
         self.kp = np.asarray(kp, dtype=float)
         self.kd = np.asarray(kd, dtype=float)
         self.loop_hz = float(loop_hz)
@@ -245,7 +269,6 @@ class RealRebotDriver(BaseDriver):
         self._dq = np.zeros(spec.NUM_JOINTS)
         self._t = 0.0
         self._vel = FiniteDiffVelocity(spec.NUM_JOINTS)
-        self._gripper_hold: np.ndarray | None = None
         self._rows: list[tuple] | None = None
         self.glitches = 0
         self._started = False
@@ -262,49 +285,74 @@ class RealRebotDriver(BaseDriver):
         self.fric_scale = 0.0  # friction compensation (x the identified FRICTION_C / FRICTION_V); set by the scripts
         self._player = SplinePlayer(spec.NUM_JOINTS, max_speed=max_joint_speed)
 
-    def check_motors(self) -> np.ndarray:
+    def check_motors(self, *, zero_tol: float | None = None) -> np.ndarray:
         """Read every arm motor's position (no motion). Raises if ANY motor does not answer:
         without feedback the SDK falls back to 0.0 rad, which looks exactly like the zero pose (unsafe)."""
         q, bad = read_motor_angles(self.robot)
         if bad:
             raise RuntimeError("motor(s) not answering: " + "; ".join(bad) + ". " + BUS_HINT)
+        return self._validate_start(q, zero_tol)
+
+    def _validate_start(self, q, zero_tol):
+        if q.shape != (spec.NUM_JOINTS,) or not np.isfinite(q).all():
+            raise RuntimeError("Invalid joint feedback, expected six finite angles")
+        lo, hi = spec.URDF_JOINT_LIMITS[:, 0] - 0.2, spec.URDF_JOINT_LIMITS[:, 1] + 0.2
+        if np.any(q < lo) or np.any(q > hi):
+            raise RuntimeError(f"Measured angles {q.round(3)} outside the {spec.ARM_NAME} startup limits")
+        if zero_tol is not None:
+            if not np.isfinite(zero_tol) or zero_tol < 0:
+                raise ValueError("Invalid zero tolerance")
+            if np.any(np.abs(q) > zero_tol):
+                raise RuntimeError(f"Arm outside zero pose before enable ({zero_tol} rad), q = {q.round(3)}")
         return q
 
-    def start(self) -> None:
-        r = self.robot
-        r.connect()
+    def prepare(self) -> np.ndarray:
+        """Read the current pose without changing mode or enabling the arm."""
+        if self._started:
+            raise RuntimeError("Arm already started")
         try:
-            q_check = self.check_motors()
-        except RuntimeError:
-            r.disconnect()
-            raise
-        print(f"[driver] {spec.ARM_NAME}: all 6 motors answer, q = {np.round(q_check, 3)} rad")
-        r.arm.mode_mit()
-        if r.has_gripper:
-            r.gripper.mode_mit()
-        q0 = spec.JOINT_SIGN * np.asarray(r.arm.get_positions(), dtype=float)[: spec.NUM_JOINTS]
-        lo, hi = spec.URDF_JOINT_LIMITS[:, 0] - 0.2, spec.URDF_JOINT_LIMITS[:, 1] + 0.2
-        if np.any(q0 < lo) or np.any(q0 > hi):
-            r.disconnect()
-            raise RuntimeError(
-                f"measured joint angles {np.round(q0, 3)} are outside the URDF limits: zero offsets are wrong "
-                f"or a motor did not answer (or REBOT_ARM={spec.ARM} is the wrong arm). Re-run the SDK zero calibration "
-                "(example/2_zero_and_read.py)."
-            )
-        print(f"[driver] connected, q0 = {np.round(q0, 3)} rad")
-        self._target = q0.copy()
-        self._sent = q0.copy()
-        self._q = q0.copy()
-        self._t = time.perf_counter()
-        self._vel.update(q0, self._t)
-        if r.has_gripper:
-            self._gripper_hold = np.asarray(r.gripper.get_positions(), dtype=float)
-        r.enable_all()
-        r.start_control_loop(self._loop, rate=self.loop_hz)
-        self._started = True
-        self._next_tick = time.perf_counter()
+            self.robot.connect()
+            return self.check_motors()
+        finally:
+            close_readonly(self.robot)
 
-    def _loop(self, r, dt: float) -> None:  # SDK background thread
+    def start(self, *, zero_tol: float | None = None) -> None:
+        """After operator approval, recheck the pose and start holding it."""
+        if self._started:
+            raise RuntimeError("Arm already started")
+        r = self.robot
+        enabling = False
+        try:
+            r.connect()
+            self.check_motors(zero_tol=zero_tol)
+            if not r.arm.mode_mit():
+                raise RuntimeError("Could not verify MIT mode on all six joints")
+            # Mode selection takes time. Use explicit feedback again, since
+            # SDK get_positions() can substitute zero for missing feedback.
+            q0 = self.check_motors(zero_tol=zero_tol)
+            print(f"[driver] 已连接 {spec.ARM_NAME}，初始关节角 q0 = {q0.round(3)} rad")
+            self._target = q0.copy()
+            self._sent = q0.copy()
+            self._q = q0.copy()
+            self._t = time.perf_counter()
+            self._vel.update(q0, self._t)
+            enabling = True
+            self._enable_motors()
+            r.start_control_loop(self._loop, rate=self.loop_hz)
+            self._next_tick = time.perf_counter()
+            self._started = True
+        except BaseException:
+            if enabling:
+                self._stop_and_disconnect()
+            else:
+                close_readonly(r)
+            raise
+
+    def _enable_motors(self):
+        self.robot.enable_all()
+
+    def _sample_target(self, dt: float):
+        """Common target interpolation and rate limiting for the real drivers."""
         with self._lock:
             goal = self._target.copy()
             v = self._v.copy()
@@ -323,11 +371,12 @@ class RealRebotDriver(BaseDriver):
             step = self.max_joint_speed * dt
             self._sent = self._sent + np.clip(goal - self._sent, -step, step)
             vel = zeros
-        tau = friction_ff(vel, self.fric_scale)
+        return goal, vel, friction_ff(vel, self.fric_scale)
+
+    def _loop(self, r, dt: float) -> None:  # SDK background thread
+        _, vel, tau = self._sample_target(dt)
         S = spec.JOINT_SIGN  # this project's joint convention -> the motors' (B601-DM: every joint flipped)
         r.arm.send_mit(S * self._sent, vel=S * vel, kp=self.kp, kd=np.minimum(self.kd, KD_MAX), tau=S * tau)
-        if self._gripper_hold is not None:
-            r.gripper.send_mit(self._gripper_hold)
         q = S * np.asarray(r.arm.get_positions(), dtype=float)[: spec.NUM_JOINTS]
         t = time.perf_counter()
         if np.any(np.abs(q - self._q) > 0.25):  # > 0.25 rad in one loop = bad reading, not motion
@@ -390,18 +439,22 @@ class RealRebotDriver(BaseDriver):
                             marks=np.array(sorted((marks or {}).items(), key=lambda kv: kv[1]), dtype=object),
                             kp=self.kp, kd=self.kd, fric_scale=self.fric_scale)
 
+    def _stop_and_disconnect(self) -> None:
+        self._started = False
+        with ExitStack() as cleanup:
+            cleanup.callback(self.robot.disconnect)
+            cleanup.callback(self.robot.disable_all)
+            self.robot.stop_control_loop()
+
     def shutdown(self) -> None:
         if not self._started:
             return
         try:
-            print("[driver] moving to the folded rest pose ...")
+            print("[driver] 正在返回折叠姿态……")
             self.ramp_to(spec.REST_JOINT_POS, max_vel=0.3)
         finally:
-            self.robot.stop_control_loop()
-            self.robot.disable_all()
-            self.robot.disconnect()
-            self._started = False
-            print(f"[driver] disabled. loop overruns={self.overruns} bad readings={self.glitches}")
+            self._stop_and_disconnect()
+            print(f"[driver] 已请求失能。控制循环延迟 {self.overruns} 次，反馈异常 {self.glitches} 次。")
 
 
 # MuJoCo stand-in
@@ -474,7 +527,7 @@ class MujocoDriver(BaseDriver):
 
     def start(self) -> None:
         self._vel.update(self._q, self.d.time)
-        print(f"[mujoco] model {self.model_name}, q0 = {np.round(self._q, 3)}")
+        print(f"[mujoco] 仿真模型 {self.model_name}，初始关节角 q0 = {np.round(self._q, 3)} rad")
 
     def _inner_loop(self) -> None:  # one "SDK loop" period
         step = self.max_joint_speed * self.loop_dt

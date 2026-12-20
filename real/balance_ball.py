@@ -65,12 +65,15 @@ class VisionUDP:
         while self.alive:
             try:
                 data, _ = self.sock.recvfrom(65536)
+                received = time.time()
             except socket.timeout:
                 continue
             try:
                 m = json.loads(data)
             except ValueError:
                 continue
+            if isinstance(m, dict) and "ball_base" in m:
+                m["_rx_time"] = received
             with self.lock:
                 self.q.append(m)
 
@@ -207,6 +210,7 @@ class SimRig(BaseDriver):
         self.stereo_scale, self.ray_noise = 1.0, 0.0  # stereo ball point: distance scale error, noise along the ray (m)
         self._player = SplinePlayer(6, max_speed=a.max_joint_speed)
         self._damp0 = self.m.dof_damping[self.vadr] - spec.MIT_KD  # model damping without the MIT kd
+        self.kp = spec.MIT_KP.copy()
         self._kd = spec.MIT_KD.copy()
         self._pending: deque = deque()
         self._cur = self._target.copy()
@@ -287,7 +291,7 @@ class SimRig(BaseDriver):
         self._rows, self.cmd_log = None, None
         np.savez_compressed(path, loop=np.array(rows), cmd=np.array(cmds),
                             marks=np.array(sorted((marks or {}).items(), key=lambda kv: kv[1]), dtype=object),
-                            kp=spec.MIT_KP, kd=self._kd)
+                            kp=self.kp, kd=self._kd)
 
     def stop_recording(self):
         rows, self._rows = self._rows or [], None
@@ -401,7 +405,7 @@ class SimRig(BaseDriver):
             for _ in range(self.sub):
                 q = self.d.qpos[self.qadr]
                 # MIT: kp (q_d - q) + kd (dq_d - dq); the -kd dq part is the model's joint damping (implicit)
-                tau = spec.MIT_KP * (self._cur + self.q_off - q) + self._kd * self._vcur \
+                tau = self.kp * (self._cur + self.q_off - q) + self._kd * self._vcur \
                     + friction_ff(self._vcur, self.fric_scale)
                 if self.grav_comp is not None:
                     tau = tau + self.grav_comp(self)  # torque feed-forward (MIT tau): gravity of the arm + paddle

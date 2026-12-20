@@ -5,6 +5,8 @@
 
 # reBot Ping-Pong
 
+> **B601-DM** · [Scratch 120 deployment, training and on-robot results (中文)](docs/dm_scratch120.md). The longest recorded run lasted 106.14 seconds. The RS examples below use a different configuration.
+
 Ball balancing, bouncing and (work in progress) a lob rally on a Seeed reBot Arm B601-RS, with a 3D-printed paddle, one RealSense D435i and policies trained in Isaac Lab.
 
 <p align="center">

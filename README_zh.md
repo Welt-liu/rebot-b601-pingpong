@@ -5,6 +5,8 @@
 
 # reBot 乒乓球
 
+> **B601-DM** · [Scratch 120 连续颠球、实测数据与复核入口](docs/dm_scratch120.md)。实机最长一球 106.14 秒。下文的 RS 示例使用另一套配置。
+
 在 Seeed reBot Arm B601-RS 上做的三个乒乓球小任务：板球平衡、颠球、对打（还在调）。硬件只多了一个 3D 打印球拍和一台 RealSense D435i，策略在 Isaac Lab 里训练。
 
 <p align="center">
