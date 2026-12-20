@@ -3,33 +3,43 @@
   <a href="./README_zh.md"><img alt="简体中文" src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-1f6feb?style=for-the-badge"/></a>
 </p>
 
-# reBot 乒乓球
+# reBot Arm B601 乒乓球
 
-> **B601-DM** · [Scratch 120 连续颠球、实测数据与复核入口](docs/dm_scratch120.md)。实机最长一球 106.14 秒。下文的 RS 示例使用另一套配置。
-
-在 Seeed reBot Arm B601-RS 上做的三个乒乓球小任务：板球平衡、颠球、对打（还在调）。硬件只多了一个 3D 打印球拍和一台 RealSense D435i，策略在 Isaac Lab 里训练。
+在 Seeed reBot Arm B601 上打乒乓球，分两个版本：**B601-RS**（RobStride 电机）和 **B601-DM**（达妙电机）。夹爪手指换成一个 3D 打印球拍，桌边一台 RealSense D435i 看球，策略在 Isaac Lab 里训练。两个版本共用这个仓库，`export REBOT_ARM=dm` 就切到 DM。
 
 <p align="center">
-  <picture><img src="docs/images/banner.png" alt="reBot Ping-Pong" width="100%"/></picture>
+  <picture><img src="docs/images/banner.png" alt="reBot Arm B601 乒乓球" width="100%"/></picture>
 </p>
 
 <p align="center">
-  <picture><img src="https://img.shields.io/badge/Robot-reBot%20Arm%20B601--RS-ff7a1a" alt="robot"/></picture>
+  <picture><img src="https://img.shields.io/badge/Robot-reBot%20Arm%20B601--RS%20%7C%20B601--DM-ff7a1a" alt="robot"/></picture>
   <picture><img src="https://img.shields.io/badge/Sim-Isaac%20Lab%203.0%20%7C%20MuJoCo-76b900" alt="sim"/></picture>
-  <picture><img src="https://img.shields.io/badge/RL-PPO%20(rsl--rl)-1f6feb" alt="rl"/></picture>
+  <picture><img src="https://img.shields.io/badge/RL-PPO-1f6feb" alt="rl"/></picture>
   <picture><img src="https://img.shields.io/badge/Camera-RealSense%20D435i-0071c5" alt="camera"/></picture>
   <picture><img src="https://img.shields.io/badge/Software%20License-Apache--2.0-blue" alt="software license"/></picture>
   <picture><img src="https://img.shields.io/badge/Hardware%20License-CERN--OHL--W--2.0-green" alt="hardware license"/></picture>
 </p>
 
+## 两个版本 B601-RS 和 B601-DM
+
+| | [B601-RS](#b601-rs) | [B601-DM](#b601-dm) |
+|---|---|---|
+| 电机 | J1–J3 RobStride RS-06（36 Nm），J4–J6 RS-00（14 Nm） | J1–J3 达妙 DM-4340P（27 Nm），J4–J6 DM-4310（7 Nm） |
+| 总线 | USB-CAN，SocketCAN `can0`，1 Mbps | USB-CAN 串口桥 `/dev/ttyACM0` |
+| 怎么选 | 默认 | 每个终端先 `export REBOT_ARM=dm` |
+| 真机进度 | 板球平衡、颠球（拍面上方约 20 cm）；对打的机械臂部分已跑通，其余还在优化 | 连续颠球：单球最长 **106 秒、295 击**，由操作者结束 |
+| 颠球策略 | `bounce_v10_it7996` | `scratch120_20261220`（Scratch 120），按 DM 实测动力学从零训练 |
+| 相机外参标定 | 拍面贴球，机械臂自己走约 20 个点 | 拍面贴 ArUco 码，手拖机械臂，双目联合求解 |
+| 主要文档 | [Demo 文档](#b601-rs-docs)（中英文） | [Scratch 120](docs/dm_scratch120.md)（中文） |
+
+两个版本共用 `spec.py` 里的参数、观测和动作格式（24 维观测、6 维关节目标、50 Hz）、球的滤波器和部署脚本。和机型有关的部分（连杆长度、关节方向、力矩和 kd 上限、总线）按 `REBOT_ARM` 选择，见 [DM 和 RS 的区别](docs/b601_dm.md#和-rs-的区别代码怎么处理)。
+
 ## 目录
 
 - [简介](#简介)
-- [三个 Demo](#三个-demo)
+- [B601-RS](#b601-rs)：[三个 Demo](#三个-demo)、[本地运行](#本地运行)、[场景与相机布置](#场景与相机布置)、[硬件清单](#硬件清单)
+- [B601-DM](#b601-dm)：[Scratch 120 实机连续颠球](#scratch-120-实机连续颠球)、[怎么训练的](#scratch-120-是怎么训练的)、[不接机械臂先复核](#不接机械臂先复核)、[在 B601-DM 上运行](#在-b601-dm-上运行)
 - [整体结构](#整体结构)
-- [本地运行](#本地运行)
-- [场景与相机布置](#场景与相机布置)
-- [硬件清单](#硬件清单)
 - [安全须知](#安全须知)
 - [文档](#文档)
 - [仓库结构](#仓库结构)
@@ -37,24 +47,27 @@
 
 ## 简介
 
-把 reBot Arm B601-RS 的夹爪手指换成一个打印的球拍，桌边放一台 D435i，机械臂就能让球在拍面上自己滚回中心、连续颠球，还能把人抛过来的高吊球送回去（这个还在优化）。代码、训练好的策略、打印文件和标定工具都在这个仓库里。
+把 reBot Arm B601 的夹爪手指换成一个打印的球拍，桌边放一台 D435i，机械臂就能让球在拍面上自己滚回中心、连续颠球，还能把人抛过来的高吊球送回去（这个还在优化）。代码、训练好的策略、打印文件和标定工具都在这个仓库里。
 
-没有机械臂也能先玩：三个 demo 都能在普通 Linux 电脑上用 MuJoCo 跑，不用显卡，跑的就是控制真机的那套脚本。装环境大概十分钟，见[本地运行](#本地运行)。
-
-手上是 B601-DM（达妙电机版）？设 `REBOT_ARM=dm` 就能跑板球平衡和颠球，颠球用的还是仓库里同一个策略，不用重新训练。目前只在 MuJoCo 里验证过，见 [B601-DM](docs/b601_dm.md)。
+没有机械臂也能先玩：demo 都能在普通 Linux 电脑上用 MuJoCo 跑，不用显卡，跑的就是控制真机的那套脚本。装环境大概十分钟，见[本地运行](#本地运行)。
 
 做类似项目的话，下面几点可能有参考价值：
 
 - 所有参数（关节、限位、增益、姿态、频率、观测顺序）都在 `source/rebot_lab/spec.py`，训练和部署读的是同一份。
-- 相机外参用机械臂自己标：拍面中心贴一个球，机械臂带着它走二十来个点，正运动学给真值，PnP 解外参。桌上不用贴任何标记。
-- 训练时把真机的各种毛病都加进去了：指令延迟、关节摩擦、零点误差、看不见的拍面倾斜、相机噪声。策略看到的球和真机上一样，来自同一个卡尔曼滤波器。
+- 训练时把真机的各种毛病都加进去了：指令延迟、关节摩擦、零点误差、看不见的拍面倾斜、相机噪声。策略看到的球和真机上一样，来自同一个卡尔曼滤波器。DM 版还把相机的计算耗时、延迟和测量误差也放进了仿真。
 - `--backend mujoco` 和 `--backend real` 只是换驱动。策略先在 MuJoCo 里跑通，再上真机跑影子模式，最后才真动。
 
 ### 用 Claude Code、Codex、Cursor 这类编程 agent？直接让它读 [AGENTS.md](AGENTS.md)
 
 里面按顺序写了真机部署的步骤，以及在真机上哪些事不能做。
 
-## 三个 Demo
+---
+
+## B601-RS
+
+这一节都是 RS 版，也就是默认配置（不设 `REBOT_ARM`）。
+
+### 三个 Demo
 
 <table>
 <tr>
@@ -67,7 +80,7 @@
 <!-- 真机视频：在 GitHub 网页编辑器里打开本 README，把 ≤ 10 MB 的 .mp4（用 tools_docs/make_readme_media.py 生成）
      拖到下面每个 demo 小节里的空行上，GitHub 会上传并插入 https://github.com/user-attachments/assets/... 链接，直接播放。 -->
 
-### ① 板球平衡
+#### ① 板球平衡
 
 球放在拍面任意位置，会自己滚回中心停住，只动两个手腕关节。也可以试试从 10–30 cm 高处把球丢到拍面上：控制器会等球不再弹跳再去接，同样能稳住。MuJoCo 里加 `--sim-drop-height 0.2` 就能看到。
 
@@ -75,7 +88,7 @@
 
 代码：`real/balance_ball.py`、`source/rebot_lab/balance.py`。文档：[demo1_ball_balance.md](docs/demo1_ball_balance.md)。
 
-### ② 颠球
+#### ② 颠球
 
 把球连续颠到拍面上方大约 20 cm。可以从手里放球（10–45 cm），也可以把球静止放在拍上让它自己起颠。
 
@@ -85,7 +98,7 @@ PPO 策略（MLP 256-128-64）以 50 Hz 输出关节位置目标。球的输入�
 
 代码：`real/deploy_bounce.py`、`source/rebot_lab/perception/ekf.py`、`source/rebot_lab/policy_io.py`。
 
-### ③ 对打（优化中）
+#### ③ 对打（优化中）
 
 人站在机械臂前方 1.0–1.4 m 抛或打一个高吊球，拍面后仰约 30°，从下往上把球托回人手边。
 
@@ -95,61 +108,11 @@ PPO 策略（MLP 256-128-64）以 50 Hz 输出关节位置目标。球的输入�
 
 代码：`real/deploy_return.py`、`source/rebot_lab/perception/return_kf.py`。文档：[demo3_table_tennis.md](docs/demo3_table_tennis.md)。
 
-## 整体结构
-
-```mermaid
-flowchart TB
-  SPEC["source/rebot_lab/spec.py<br/>（全部参数）"]
-  subgraph TRAIN["1 · 训练（显卡，Isaac Lab）"]
-    ENV["tasks/*/…_env_cfg.py<br/>+ mdp/（动作、观测、奖励）"] -->|"scripts/train.py<br/>PPO，4096 个环境"| CKPT["model_*.pt"]
-    CKPT -->|"tools/export_actor.py"| POL["deploy/policies/*.onnx / *.npz"]
-  end
-  subgraph RUN["2 · 运行（MuJoCo 和真机同一套代码）"]
-    CAM["tools/ball_stream.py<br/>（相机进程）"] -->|"UDP 9870"| DEP["real/deploy_*.py<br/>real/balance_ball.py"]
-    DEP --> DRV["real/drivers.py<br/>--backend mujoco | real"]
-  end
-  SPEC --> ENV
-  SPEC --> DEP
-  POL --> DEP
-```
-
-训练和运行是两套程序，中间只共享 `spec.py`、导出的策略文件和 `policy_io.py`（Isaac Lab 观测、动作处理的 numpy 版），所以策略两边看到的输入一样。策略在 MuJoCo 里通过 `real/deploy_*.py` 能跑，上真机剩下的问题就只在物理和相机，不在代码。
-
-| | ① 板球平衡 | ② 颠球 | ③ 对打（优化中） |
-|---|---|---|---|
-| 控制器 | PID（`balance.py`） | PPO 策略 | PPO 策略 |
-| 球的估计 | 拍面平面上的卡尔曼滤波 | BallEKF | `return_kf.py` |
-| 相机 | D435i（白色拍面）或腕部相机 | D435i 红外双目 90 fps | D435i 红外双目 90 fps |
-| 外参标定 | 不需要 | 需要，另加拍面调平 | 需要 |
-| 用到的关节 | J4、J6 | J1–J6 | J1–J6，限制在安全区内 |
-| 入口脚本 | `real/balance_ball.py` | `real/deploy_bounce.py` | `real/deploy_return.py` |
-
-运行时是两个进程。相机进程把每帧图像变成底座坐标系里的一个 3D 点，带上曝光时间，用 UDP 发 JSON 出去；它不管策略是什么，换别的相机只要发同样的 JSON 就行。控制进程 50 Hz 循环：用新测量更新滤波器、把球预测到当前时刻、拼观测、用 numpy 跑策略、平滑和限速、检查限位后发给电机。每个电机自己在 200 Hz 跑 MIT 模式 PD（CAN 1 Mbps）。
-
-```mermaid
-sequenceDiagram
-  participant C as 相机进程<br/>tools/ball_stream.py
-  participant D as 控制进程<br/>real/deploy_*.py
-  participant M as 电机 / MuJoCo<br/>real/drivers.py
-  C->>D: UDP JSON {t, ball_base, ray, n}
-  loop 每 20 ms（50 Hz）
-    D->>D: 滤波器更新，预测到当前时刻
-    D->>D: 观测（policy_io.py）→ 策略（.npz）
-    D->>D: EMA + 限速 + 安全检查
-    D->>M: 关节目标
-  end
-  loop 每 5 ms（200 Hz）
-    M->>M: 每个电机 MIT 模式 PD（CAN 1 Mbps）
-  end
-```
-
-想读代码可以从这几处开始：参数看 `spec.py`；颠球任务看 `tasks/bounce/bounce_env_cfg.py` 和 `mdp/`；一次完整部署从 `real/deploy_bounce.py` 的 `main()` 往下看；球的滤波器在 `perception/ekf.py`；相机怎么找球看 `tools/ball_stream.py`；两个后端在 `real/drivers.py`；标定在 `real/calibrate_cams.py`。
-
-## 本地运行
+### 本地运行
 
 分三级。级别 1 只要一台 Linux 电脑和 Python 3.10 / 3.11；级别 2 要 NVIDIA RTX 显卡和 Isaac Sim 6.2 + Isaac Lab 3.0；级别 3 要机械臂、D435i、打印的球拍和 USB-CAN。
 
-### 级别 1：在 MuJoCo 里跑三个 demo
+#### 级别 1：在 MuJoCo 里跑三个 demo
 
 拉本仓库和它依赖的两个官方仓库：
 
@@ -194,7 +157,7 @@ python real/deploy_return.py --backend mujoco --policy deploy/policies/return_lo
 
 以上命令加 `--viewer` 可以打开 MuJoCo 窗口看；对打还可以加 `--video logs/return.mp4` 录视频（要先 `pip install imageio imageio-ffmpeg`）。每次运行都会在 `logs/` 下写一个 CSV。
 
-### 级别 2：在 Isaac Lab 里训练
+#### 级别 2：在 Isaac Lab 里训练
 
 ```bash
 conda create -n env_isaaclab3 python=3.12 -y && conda activate env_isaaclab3
@@ -218,7 +181,7 @@ python real/deploy_bounce.py --backend mujoco --policy deploy/policies/my_bounce
 
 训练命令末尾可以直接覆盖任意配置项，比如 `env.rewards.apex_event.params.target=0.30` 让球颠得更高。奖励、随机化、PPO 参数见 [docs/05_training.md](docs/05_training.md)。对打策略的文件名里要带 `v4`，`deploy_return.py` 按文件名选安全区参数。
 
-### 级别 3：真机
+#### 级别 3：真机
 
 在级别 1 的环境里装真机依赖（电机 SDK 要求 Python < 3.12），再把 CAN 拉起来：
 
@@ -252,7 +215,7 @@ sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开
 - 对打：每次虚拟来球、影子模式或真机运行后都跑一下 `python tools/check_return_log.py`。策略跑到训练里没见过的状态时会把几个关节一起推到极限，它会报警告。
 - 断电、相机被碰、换了拍子，看[故障恢复](docs/troubleshooting.md)。
 
-## 场景与相机布置
+### 场景与相机布置
 
 ![场景布置](docs/images/scene_layout.png)
 
@@ -272,7 +235,7 @@ sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开
 
 ![双目原理](docs/images/stereo_principle.png)
 
-## 硬件清单
+### 硬件清单
 
 | 类别 | 型号 / 规格 | 数量 | 说明 |
 |---|---|---|---|
@@ -288,12 +251,138 @@ sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开
 | 灯光 | 亮一点的白光 LED；红外图像还需要卤素灯或自然光 | | 见[灯光和背景](docs/02_scene_and_cameras.md#4-灯光和背景) |
 | 标定板（可选） | ChArUco A4，`hardware/calibration/charuco_A4.pdf` | 1 | 只有顶部相机内参要用 |
 
+---
+
+## B601-DM
+
+这一节都是 DM 版。每个终端（包括跑 MuJoCo 的）都要先 `export REBOT_ARM=dm`，否则脚本会把机械臂当成 `can0` 上的 RS。DM 上颠球已在真机跑通，板球平衡也支持，对打和 Reach 会直接拒绝运行。
+
+<!-- DM 真机视频：在 GitHub 网页编辑器里把 .mp4（≤ 10 MB）拖到这条注释下面的空行。 -->
+
+### Scratch 120 实机连续颠球
+
+Scratch 120 是专门为 DM 从零训练的颠球策略：先在机械臂上实测动力学，再用这套动力学在 Isaac Lab 里训练，相机的整条链路（计算耗时、延迟、测量误差）也一起建进仿真，最后在 MuJoCo 里做交叉验证。冻结的权重在 [`deploy/policies/scratch120_20261220/`](deploy/policies/scratch120_20261220/README.md)。
+
+2026-12-18 实机记录（白色拍面、固定 D435i，三场共九个回合）：
+
+| | |
+|---|---|
+| 最长一球 | **106.14 秒**，由操作者按 `q` 结束，不是漏球 |
+| 这一球的击球数 | 在线估计 295 击；双目看到 293 个完整顶点 |
+| 这一球的顶点高度 | 18.23 ± 3.58 cm（训练目标 17 cm） |
+| 第二长 | 39.44 秒 |
+| 九个回合整体 | 4 个至少 12 秒、2 个至少 30 秒，中位 7.70 秒；其余 8 个里有 5 个是有人伸手把球收走 |
+
+逐回合数据见 [docs/dm_scratch120_results.csv](docs/dm_scratch120_results.csv)，完整说明见 [docs/dm_scratch120.md](docs/dm_scratch120.md)。九个回合足以展示能力，但样本太少，估不出无人干预时的成功率。还有两件事没定：有一场在漏球后回工作位时六轴反馈中断（当时有人碰到机械臂，原因尚未确认）；J3 实际限流和反馈越界编码也还要核实。
+
+### Scratch 120 是怎么训练的
+
+- **实测动力学**：J2、J3 按双惯量建模（电机和连杆之间有刚度和阻尼），转子惯量、摩擦、阻尼和指令延迟都来自辨识：[`parameters.json`](deploy/policies/scratch120_20261220/parameters.json)、`source/rebot_lab/dm_two_mass.py`、`tools/dm_identify/`。
+- **相机进仿真**：虚拟双目相机根据仿真里的球生成观测，用的是实测的延迟、三维残差和拍面附近的漏检区间（`tools/dm_scratch/camera.py`、`profile.npz`）。视觉误差在训练中逐步加入。
+- **从随机权重训练 PPO**：Isaac Lab 3 / PhysX，1024 个环境，144 次更新，在 MuJoCo 里筛选后选第 120 次。目标顶点 17 cm，观测 24 维、动作 6 维、50 Hz，和 RS 策略相同。
+- **跨引擎复核**：MuJoCo 留出测试直接跑部署代码（`Bouncer.episode` 和编码器 EKF），驱动和时钟都是仿真的。
+
+重新训练、Isaac Lab 和 MuJoCo 对比的命令见 [docs/dm_scratch_training.md](docs/dm_scratch_training.md)。
+
+### 不接机械臂先复核
+
+```bash
+export REBOT_ARM=dm
+(cd deploy/policies/scratch120_20261220 && sha256sum -c SHA256SUMS)
+python -B tests/test_dm_scratch120.py -v        # 只要 NumPy
+```
+
+这个测试把三场实机日志里的 9 组输入（每场首、中、末帧）喂给冻结权重，输出和日志逐项对比。MuJoCo 闭环单球复核（12 秒、36 击、平均顶点 17.0 cm）见[训练文档](docs/dm_scratch_training.md#先复核冻结模型)。完整离线测试是 `python -B -m unittest discover -s tests -p 'test_*.py'`（262 项，缺少打过补丁的 MotorBridge 库或 Isaac Lab 解释器时，相应测试会跳过）。这些都不打开相机、串口或仿真窗口。
+
+### 在 B601-DM 上运行
+
+完整流程和每一步的检查见 [docs/dm_scratch120.md](docs/dm_scratch120.md)。简要顺序：
+
+1. **主机**：仓库根目录 `.venv/` 下的 Python 3.11（`numpy pyyaml mujoco opencv-python pyrealsense2 zstandard motorbridge==0.5.0`）。从源码构建打过补丁的 MotorBridge 库：先 `bash tools/build_dm_pair.sh --check`，再 `bash tools/build_dm_pair.sh`（[docs/dm_motorbridge_build.md](docs/dm_motorbridge_build.md)）。仓库不带预编译库。
+2. **机械臂**：零位、只读方向检查、第一次慢速运动，见[上真机的顺序](docs/b601_dm.md#上真机的顺序)。
+3. **相机和拍面**：拍面贴 ArUco 码、手拖机械臂做眼在手外双目标定，再调平拍面，见 [docs/dm_calibration_port.md](docs/dm_calibration_port.md)。每台机器自己生成外参和调平文件，仓库不提供。
+4. **分阶段颠球**：用 `tools/dm_ball.sh`，相机和机械臂各一个终端：
+
+| 阶段 | 相机终端 | 机械臂终端 |
+|---|---|---|
+| 影子：机械臂进工作位并保持，策略计算但不击球 | `bash tools/dm_ball.sh shadow camera` | `bash tools/dm_ball.sh shadow arm scratch120` |
+| 单球 | `bash tools/dm_ball.sh trial camera` | `bash tools/dm_ball.sh trial arm scratch120` |
+| 连续 | `bash tools/dm_ball.sh continuous camera` | `bash tools/dm_ball.sh continuous arm scratch120` |
+
+机械臂入口启动前会核对权重的 SHA-256。连续模式不限球数和单球时长：漏球后机械臂回工作位、保持使能，等下一球；按 `q` 结束。受监控的 DM 驱动在任一电机反馈超时（逐轴 20 ms）时停止击球，通信中断期间不会盲发回程。离线报告：`bash tools/dm_ball.sh continuous report`。
+
+### 之前的 DM 工作
+
+Scratch 120 之前，DM 上用的是 RS 策略 `bounce_v10_it7996`（平移球的观测），或者 `bounce_dm_v1_it9995`（v10 在 DM 模型上接着训练，加 `--policy-arm dm`），两者都只在 MuJoCo 里验证过。[docs/b601_dm.md](docs/b601_dm.md) 列出了 DM 和 RS 的区别（电机、总线、关节方向、连杆长度、kd 范围）以及代码怎么处理。v1 的实验步骤见 [docs/b601_dm_bounce.md](docs/b601_dm_bounce.md)。
+
+---
+
+## 整体结构
+
+两个版本结构相同。
+
+```mermaid
+flowchart TB
+  SPEC["source/rebot_lab/spec.py<br/>（全部参数，REBOT_ARM=rs | dm）"]
+  subgraph TRAIN["1 · 训练（显卡，Isaac Lab）"]
+    ENV["tasks/*/…_env_cfg.py<br/>+ mdp/（动作、观测、奖励）"] -->|"scripts/train.py<br/>PPO，4096 个环境"| CKPT["model_*.pt"]
+    CKPT -->|"tools/export_actor.py"| POL["deploy/policies/*.onnx / *.npz"]
+  end
+  subgraph RUN["2 · 运行（MuJoCo 和真机同一套代码）"]
+    CAM["tools/ball_stream.py<br/>（相机进程）"] -->|"UDP 9870"| DEP["real/deploy_*.py<br/>real/balance_ball.py"]
+    DEP --> DRV["real/drivers.py<br/>--backend mujoco | real"]
+  end
+  SPEC --> ENV
+  SPEC --> DEP
+  POL --> DEP
+```
+
+DM 的 Scratch 120 改用 `tools/dm_scratch/train.py` 训练（1024 个环境），任务代码也在那个目录里。
+
+训练和运行是两套程序，中间只共享 `spec.py`、导出的策略文件和 `policy_io.py`（Isaac Lab 观测、动作处理的 numpy 版），所以策略两边看到的输入一样。策略在 MuJoCo 里通过 `real/deploy_*.py` 能跑，上真机剩下的问题就只在物理和相机，不在代码。
+
+| | ① 板球平衡 | ② 颠球 | ③ 对打（优化中，仅 RS） |
+|---|---|---|---|
+| 控制器 | PID（`balance.py`） | PPO 策略 | PPO 策略 |
+| 球的估计 | 拍面平面上的卡尔曼滤波 | BallEKF | `return_kf.py` |
+| 相机 | D435i（白色拍面）或腕部相机 | D435i 红外双目 90 fps | D435i 红外双目 90 fps |
+| 外参标定 | 不需要 | 需要，另加拍面调平 | 需要 |
+| 用到的关节 | J4、J6 | J1–J6 | J1–J6，限制在安全区内 |
+| 入口脚本 | `real/balance_ball.py` | `real/deploy_bounce.py` | `real/deploy_return.py` |
+
+运行时是两个进程。相机进程把每帧图像变成底座坐标系里的一个 3D 点，带上曝光时间，用 UDP 发 JSON 出去；它不管策略是什么，换别的相机只要发同样的 JSON 就行。控制进程 50 Hz 循环：用新测量更新滤波器、把球预测到当前时刻、拼观测、用 numpy 跑策略、平滑和限速、检查限位后发给电机。每个电机自己在 200 Hz 跑 MIT 模式 PD（RS 走 CAN 1 Mbps，DM 走 USB-CAN 串口）。
+
+```mermaid
+sequenceDiagram
+  participant C as 相机进程<br/>tools/ball_stream.py
+  participant D as 控制进程<br/>real/deploy_*.py
+  participant M as 电机 / MuJoCo<br/>real/drivers.py
+  C->>D: UDP JSON {t, ball_base, ray, n}
+  loop 每 20 ms（50 Hz）
+    D->>D: 滤波器更新，预测到当前时刻
+    D->>D: 观测（policy_io.py）→ 策略（.npz）
+    D->>D: EMA + 限速 + 安全检查
+    D->>M: 关节目标
+  end
+  loop 每 5 ms（200 Hz）
+    M->>M: 每个电机 MIT 模式 PD（RS：CAN 1 Mbps，DM：USB-CAN 串口）
+  end
+```
+
+想读代码可以从这几处开始：参数看 `spec.py`；颠球任务看 `tasks/bounce/bounce_env_cfg.py` 和 `mdp/`；一次完整部署从 `real/deploy_bounce.py` 的 `main()` 往下看；球的滤波器在 `perception/ekf.py`；相机怎么找球看 `tools/ball_stream.py`；两个后端在 `real/drivers.py`；标定在 `real/calibrate_cams.py`。DM 再加上 `real/dm_monitored.py` 和 `real/dm_link_stop.py`（受监控的驱动和通信中断时的处理），以及 `tools/dm_scratch/`（训练）。
+
 ## 安全须知
 
 > [!WARNING]
 > 颠球和对打策略会让机械臂动得很快，关节最高 6 rad/s。机械臂够得到的地方不要有人和东西，手放在急停旁边。新策略先跑影子模式，不要关看门狗。颠球别连续跑太久，J3 会发热。使用本项目的风险由使用者自己承担。
 
+DM 的连续模式不限时长，由操作者按 `q` 结束。停发指令不能保证机械臂悬停：要有独立的防坠措施，急停随手可按，整个运动范围内不要有人。
+
 ## 文档
+
+RS 文档都有中英文（页面顶部可切换）。DM 文档除 B601-DM 总览外只有中文。
+
+<a id="b601-rs-docs"></a>**B601-RS**（也是 DM 的背景知识）：
 
 - [01 硬件与装配](docs/01_hardware.md)：机械臂、相机、CAN、球拍安装、夹爪锁定、质量参数
 - [02 场景与相机布置](docs/02_scene_and_cameras.md)：布置、双目原理、摆放、相机参数、灯光
@@ -302,8 +391,20 @@ sudo ip link set can0 up type can bitrate 1000000 restart-ms 100     # 每次开
 - [05 训练](docs/05_training.md)：Isaac Lab 环境、PPO、观测、奖励、随机化、训练命令
 - [Demo 1 板球平衡](docs/demo1_ball_balance.md)、[Demo 2 颠球](docs/demo2_ball_bounce.md)、[Demo 3 对打](docs/demo3_table_tennis.md)
 - [故障恢复](docs/troubleshooting.md)：断电、相机被碰、换拍子
-- [B601-DM](docs/b601_dm.md)：达妙电机版的差异、仿真结果、第一次上真机的顺序
-- [打印文件](hardware/README_zh.md)、[训练好的策略](deploy/policies/README_zh.md)
+- [打印文件](hardware/README_zh.md)
+
+**B601-DM**：
+
+- [B601-DM 总览](docs/b601_dm.md)：和 RS 的区别、代码怎么处理、上真机的顺序
+- [Scratch 120](docs/dm_scratch120.md)：实机结果、代码导览、离线复核、现场入口（[逐回合 CSV](docs/dm_scratch120_results.csv)）
+- [Scratch 120 训练](docs/dm_scratch_training.md)：Isaac Lab 训练、MuJoCo 留出测试、跨引擎复核
+- [DM 标定](docs/dm_calibration_port.md)：ArUco 眼在手外双目外参、拍面调平
+- [MotorBridge 构建](docs/dm_motorbridge_build.md)：固定版本的 SDK、源码补丁、原生库
+- [DM v1 颠球实验步骤](docs/b601_dm_bounce.md)：用 `bounce_dm_v1_it9995` 的第一次 DM 实验
+
+**通用**：
+
+- [训练好的策略](deploy/policies/README_zh.md)
 - [AGENTS.md](AGENTS.md)：给编程 agent 看的真机部署步骤（英文）
 
 PPO 学习笔记（颠球和对打用的训练算法）：
@@ -317,26 +418,34 @@ PPO 学习笔记（颠球和对打用的训练算法）：
 ```
 rebot-b601-pingpong/
 ├── source/rebot_lab/          仿真和真机共用的包
-│   ├── spec.py                  全部参数
+│   ├── spec.py                  全部参数，按 REBOT_ARM 选 RS 或 DM
 │   ├── tasks/                   Isaac Lab 环境 + PPO 配置（gym id 为 Rebot-B601-*）
 │   ├── mdp/                     动作、观测、奖励
 │   ├── perception/              BallEKF、对打滤波器、双目找球
 │   ├── balance.py               板球平衡控制器和滤波器（numpy）
-│   └── policy_io.py             Isaac Lab 观测 / 动作处理的 numpy 版
+│   ├── policy_io.py             Isaac Lab 观测 / 动作处理的 numpy 版
+│   └── dm_two_mass.py           DM：J2/J3 双惯量模型
 ├── scripts/                   在 Isaac Lab 里跑的脚本（train.py）
-├── real/                      普通电脑上跑：驱动、三个 demo、标定
+├── real/                      普通电脑上跑：驱动、demo、标定
+│   ├── config/                  只含机械臂的 SDK 配置，rebotarm_rs_arm_only.yaml / rebotarm_dm_arm_only.yaml
+│   └── dm_*.py、bounce_session.py   DM：受监控驱动、反馈、失联停机、连续会话
 ├── tools/                     相机流、标定、导出等工具
+│   ├── dm_ball.sh               DM：Scratch 120 入口（camera / arm / usb / report）
+│   ├── dm_scratch/              DM：Scratch 120 训练、留出测试和检查
+│   ├── dm_identify/             DM：动力学辨识、USD 转换
+│   └── dm_*.py、build_dm_pair.sh    DM：标定、诊断、报告、MotorBridge 构建
+├── tests/                     离线回归测试（DM，不接硬件）
 ├── tools_docs/                文档图片和 README 视频处理
-├── assets/b601_rs/            训练用 URDF 和网格
-├── deploy/policies/           训练好的策略（.onnx / .npz / .pt）
+├── assets/b601_rs/、b601_dm/  训练用 URDF 和网格
+├── deploy/policies/           训练好的策略；scratch120_20261220/ 是 DM 的
 ├── hardware/                  球拍、探针、底座的 CAD 脚本和打印文件
-├── config/calib_example/      示例相机外参
+├── config/                    示例相机外参，DM 检测和观测器参数
 ├── docs/                      文档、图片、ppo_notes/
 └── external/                  自己 clone 的官方仓库（不在本仓库里）
 ```
 
-参数都在 `source/rebot_lab/spec.py`。改了机器人或球拍相关的参数后，跑一下 `python3 tools/make_urdf.py --task bounce`（对打是先 `--task return` 再 `--task return_v4`），再重新训练。
+参数都在 `source/rebot_lab/spec.py`。改了机器人或球拍相关的参数后，跑一下 `python3 tools/make_urdf.py --task bounce`（对打是先 `--task return` 再 `--task return_v4`；DM 要加 `REBOT_ARM=dm`），再重新训练。
 
 ## 许可证
 
-代码用 [Apache-2.0](LICENSE)，`hardware/` 里的打印文件用 [CERN-OHL-W-2.0](hardware/LICENSE)。机械臂网格和夹爪底座模型来自 Seeed 的 [reBot-DevArm](https://github.com/Seeed-Projects/reBot-DevArm)（CERN-OHL-W-2.0），见 [NOTICE](NOTICE)。这是个人项目，不是 Seeed 官方产品。
+代码用 [Apache-2.0](LICENSE)，`hardware/` 里的打印文件用 [CERN-OHL-W-2.0](hardware/LICENSE)。机械臂网格和夹爪底座模型来自 Seeed 的 [reBot-DevArm](https://github.com/Seeed-Projects/reBot-DevArm)（CERN-OHL-W-2.0），见 [NOTICE](NOTICE)。`tools/motorbridge_pair.patch` 修改自 [MotorBridge](https://github.com/motorbridge/motorbridge)，开头附有其 MIT 许可。这是个人项目，不是 Seeed 官方产品。
