@@ -1,12 +1,12 @@
 # AGENTS.md
 
-Notes for a coding agent (Claude Code, Codex, Cursor, ...) that is helping someone run this project on their own reBot Arm B601-RS or B601-DM. People should read [README.md](README.md) instead; this file is the same material ordered as steps, with the rules an agent has to follow around the real arm.
+Notes for a coding agent (Claude Code, Codex, Cursor, ...) that is helping someone run this project on their own reBot Arm B601-RS or B601-DM. People should read [README.md](README.md) and its two guides ([B601-RS](docs/en/rs_guide.md), [B601-DM](docs/en/dm_guide.md)) instead; this file is the same material ordered as steps, with the rules an agent has to follow around the real arm.
 
 ## B601-DM (Damiao motors)
 
 If the user has a B601-DM instead of a B601-RS: every terminal needs `export REBOT_ARM=dm` (also for MuJoCo runs). Only balancing and bouncing are supported; the rally and reach refuse to start. The bus is the USB-CAN serial bridge `/dev/ttyACM0` (`real/config/rebotarm_dm_arm_only.yaml`), not `can0`, so skip the CAN bring-up. Wherever the rules below say `can0`, read the DM's serial port.
 
-Bouncing on a real DM uses Scratch 120 (`deploy/policies/scratch120_20261220/`) through `tools/dm_ball.sh`. Follow [docs/dm_scratch120.md](docs/dm_scratch120.md) (Chinese) for the route: host setup and the MotorBridge build ([docs/dm_motorbridge_build.md](docs/dm_motorbridge_build.md)), the first real runs in [docs/en/b601_dm.md](docs/en/b601_dm.md#first-real-runs) (zero pose, read-only direction check with `real/read_joints.py`, then `goto_pose.py`; stop if any joint reads with the wrong sign), the calibration in [docs/dm_calibration_port.md](docs/dm_calibration_port.md), then the stages shadow, trial, continuous. Extra rules on the DM:
+Bouncing on a real DM uses Scratch 120 (`deploy/policies/scratch120_20261220/`) through `tools/dm_ball.sh`. The [DM guide](docs/en/dm_guide.md) lays out the whole path; follow [docs/dm_scratch120.md](docs/dm_scratch120.md) (Chinese) for the route: host setup and the MotorBridge build ([docs/dm_motorbridge_build.md](docs/dm_motorbridge_build.md)), the first real runs in [docs/en/b601_dm.md](docs/en/b601_dm.md#first-real-runs) (zero pose, read-only direction check with `real/read_joints.py`, then `goto_pose.py`; stop if any joint reads with the wrong sign), the calibration in [docs/dm_calibration_port.md](docs/dm_calibration_port.md), then the stages shadow, trial, continuous. Extra rules on the DM:
 
 - `bash tools/dm_ball.sh <stage> arm scratch120` enables the arm and moves it to its working pose, shadow included. The user runs it in their own terminal after the same go-ahead as any real-backend command.
 - Continuous mode has no limit on balls or time; only the operator ends it, with `q`. Stopping the commands does not guarantee the arm holds its pose, so independent fall protection has to be in place.

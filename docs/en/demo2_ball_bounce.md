@@ -33,7 +33,7 @@ The arm keeps bouncing the ball to about 20 cm above the paddle. The ball can be
 
 ### 1. Run it in MuJoCo
 
-Set up the environment as in [level 1 of the README](../../README.md#level-1-the-three-demos-in-mujoco), then:
+Set up the environment as in [level 1 of the RS guide](rs_guide.md#level-1-the-three-demos-in-mujoco), then:
 
 ```bash
 python real/deploy_bounce.py --backend mujoco --policy deploy/policies/bounce_v10_it7996.npz --yes
