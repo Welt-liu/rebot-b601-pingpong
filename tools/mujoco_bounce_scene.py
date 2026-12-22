@@ -26,7 +26,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "source"))
 from rebot_lab import spec  # noqa: E402
-from rebot_lab.urdf_fk import UrdfChain  # noqa: E402
+from rebot_lab.urdf_fk import UrdfChain, mat_to_quat_wxyz  # noqa: E402
 
 B = spec.BOUNCE
 PHYSICS_DT = 0.0005
@@ -35,6 +35,26 @@ PHYSICS_DT = 0.0005
 # then bounced the ball 0.33 m instead of 0.20 m. Keep the contact short.
 BALL_STIFFNESS = 1.0e6
 BALL_DAMPING = 90.0  # --drop-test: effective e ~ 0.82 = middle of spec.BOUNCE.BALL_RESTITUTION (20 -> 0.91, 40 -> 0.88, 60 -> 0.86, 90 -> 0.82)
+
+
+def _add_dm_carriers(scene) -> None:
+    """Show the two closed sliders between the DM wrist and the paddle's TCP bases."""
+    import mujoco
+
+    # The frozen DM URDF removes the entire finger subtrees. The RS bounce
+    # URDF retains the CNC carriers in the same frame as the shared TCP bases.
+    rs = spec.bounce_urdf("rs")
+    wrist = scene.body("end_link")
+    for side in ("left", "right"):
+        mount = UrdfChain(rs, f"gripper_{side}").chain[-1]
+        if mount.type != "fixed" or mount.parent != "gripper_end":
+            raise ValueError(f"Unexpected RS mount for {mount.child}")
+        name = f"cnc_{side}"
+        mesh = spec.asset_dir("rs") / "meshes" / "visual" / f"{name}.STL"
+        scene.add_mesh(name=name, file=str(mesh))
+        wrist.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_MESH, meshname=name,
+                       pos=mount.origin[:3, 3], quat=mat_to_quat_wxyz(mount.origin[:3, :3]),
+                       rgba=[0.72, 0.76, 0.73, 1], group=1, mass=0, contype=0, conaffinity=0)
 
 
 def build_model(ball_damp: float = BALL_DAMPING, with_ball: bool = True, cameras: list[dict] | None = None,
@@ -59,6 +79,8 @@ def build_model(ball_damp: float = BALL_DAMPING, with_ball: bool = True, cameras
     # arm geoms: only collide with the ball / table, never with each other
     for g in s.geoms:
         g.contype, g.conaffinity = 2, 1
+    if spec.ARM == "dm" and urdf == spec.BOUNCE_URDF:
+        _add_dm_carriers(s)  # visual only, after the collision masks above
     wb = s.worldbody
     wb.add_light(pos=[0.5, -0.5, 2.0], dir=[-0.2, 0.2, -1.0], diffuse=[0.8, 0.8, 0.8])
     wb.add_geom(name="table", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[1.5, 1.5, 0.01], rgba=[0.35, 0.4, 0.45, 1],
