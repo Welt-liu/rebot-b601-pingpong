@@ -6,9 +6,12 @@ from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import asdict
 import gzip
+import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 from tempfile import NamedTemporaryFile
 import xml.etree.ElementTree as ET
@@ -21,11 +24,13 @@ DEST = ROOT / "web_mujoco" / "public" / "demo"
 DUEL_BASE = (2.3741664613131435, 0.2155090625351295, 0.0)
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "source")]
 
-from mujoco_bounce_scene import build_scene_spec, PHYSICS_DT  # noqa: E402
+# spec resolves model-specific constants at import time. Export DM in a fresh interpreter.
+os.environ["REBOT_ARM"] = "dm" if "--dm" in sys.argv else "rs"
+from mujoco_bounce_scene import BALL_DAMPING, build_scene_spec, PHYSICS_DT  # noqa: E402
 from rebot_lab import spec  # noqa: E402
 from rebot_lab.balance import BalanceGains  # noqa: E402
 from rebot_lab.policy_io import NumpyMLPPolicy  # noqa: E402
-from rebot_lab.urdf_fk import UrdfChain  # noqa: E402
+from rebot_lab.urdf_fk import UrdfChain, mat_to_quat_wxyz  # noqa: E402
 
 
 @contextmanager
@@ -49,15 +54,62 @@ def compress_mesh(source: Path, destination: Path) -> None:
             shutil.copyfileobj(src, packed)
 
 
+def add_dm_visuals(xml: ET.Element) -> None:
+    # The frozen training URDF only contains collision meshes and the paddle visuals.
+    # Attach the SDK's colored shells without changing inertia or contact geometry.
+    sdk = ET.parse(spec.SDK_URDF)
+    colors = {m.get("name"): m.find("color").get("rgba") for m in sdk.findall("material")}
+    for body in xml.findall(".//body"):
+        link = sdk.find(f"./link[@name='{body.get('name')}']")
+        if link is None:
+            continue
+        for visual in link.findall("visual"):
+            mesh = visual.get("name")
+            path = spec.SDK_URDF.parent / visual.find("geometry/mesh").get("filename")
+            pose = visual.find("origin")
+            if pose.get("rpy") != "0 0 0":
+                raise ValueError(f"Unexpected DM visual rotation: {mesh}")
+            ET.SubElement(xml.find("asset"), "mesh", name=mesh, file=str(path.resolve()))
+            ET.SubElement(body, "geom", type="mesh", mesh=mesh, pos=pose.get("xyz"),
+                          rgba=colors[visual.find("material").get("name")], group="1",
+                          contype="0", conaffinity="0", mass="0")
+
+    # DM's training URDF drops the entire finger subtree. The two RS CNC
+    # carriers use the same closed TCP mount frame as DM's end_link.
+    rs_path = spec.bounce_urdf("rs")
+    rs = ET.parse(rs_path)
+    wrist = xml.find(".//body[@name='end_link']")
+    for side in ("left", "right"):
+        link_name = f"gripper_{side}"
+        joint = UrdfChain(rs_path, link_name).chain[-1]
+        visual = rs.find(f"./link[@name='{link_name}']/visual")
+        if joint.type != "fixed" or joint.parent != "gripper_end":
+            raise ValueError(f"Unexpected RS carrier mount: {link_name}")
+        pose = visual.find("origin")
+        if pose is not None and any(pose.get(k, "0 0 0") != "0 0 0" for k in ("xyz", "rpy")):
+            raise ValueError(f"Unexpected RS carrier visual offset: {link_name}")
+        source = rs_path.parent / visual.find("geometry/mesh").get("filename")
+        material = visual.find("material").get("name")
+        color = rs.find(f"./material[@name='{material}']/color").get("rgba")
+        quat = mat_to_quat_wxyz(joint.origin[:3, :3])
+        ET.SubElement(xml.find("asset"), "mesh", name=source.stem, file=str(source.resolve()))
+        ET.SubElement(wrist, "geom", name=source.stem, type="mesh", mesh=source.stem,
+                      pos=" ".join(map(str, joint.origin[:3, 3])), quat=" ".join(map(str, quat)),
+                      rgba=color, group="1", contype="0", conaffinity="0", mass="0")
+
+
 def export_scene(scene_name: str, urdf: Path, duel: bool = False) -> list[str]:
-    scene = build_scene_spec(urdf=urdf)
+    # Match the softer paddle in tools/dm_scratch/holdout.py.
+    scene = build_scene_spec(urdf=urdf, ball_damp=185.0 if spec.ARM == "dm" else BALL_DAMPING)
     scene.compile()
     xml = ET.fromstring(scene.to_xml())
     del xml.find("compiler").attrib["meshdir"]
+    if spec.ARM == "dm":
+        add_dm_visuals(xml)
     meshes = {}
     for mesh in xml.findall("./asset/mesh"):
         source = (urdf.parent / mesh.attrib["file"]).resolve()
-        name = source.name
+        name = f"dm_{source.name}" if spec.ARM == "dm" else source.name
         if name in meshes and meshes[name] != source:
             raise ValueError(f"Duplicate MuJoCo mesh filename: {name}")
         meshes[name] = source
@@ -99,18 +151,8 @@ def export_actor(name: str, policy: str) -> dict:
     return {"policy": policy, "layers": [weight.shape for weight in actor.W]}
 
 
-def main() -> None:
-    DEST.mkdir(parents=True, exist_ok=True)
-    bounce, rally = spec.BOUNCE_V10, spec.RETURN_V4
-    home = spec.CATCH.DEFAULT_JOINT_POS
-    paddle = UrdfChain(spec.BOUNCE_URDF, spec.PADDLE_LINK)
-    wrist = [spec.JOINT_NAMES.index(name) for name in ("joint4", "joint6")]
-    h = 0.001
-    tilt_map = np.column_stack([
-        (paddle.fk(home + step)[:2, 2] - paddle.fk(home - step)[:2, 2]) / (2 * h)
-        for step in h * np.eye(len(home))[wrist]
-    ])
-
+def export_bounce():
+    bounce = spec.BOUNCE_V10
     common = {
         "joints": spec.JOINT_NAMES,
         "paddle": spec.PADDLE_LINK,
@@ -123,22 +165,55 @@ def main() -> None:
         "ballMass": bounce.BALL_MASS,
         "ballDamping": bounce.BALL_LINEAR_DAMPING,
         "physicsDt": PHYSICS_DT,
-        "servoDt": 0.005,
+        "servoDt": spec.SIM_DT,
         "policyDt": spec.CONTROL_DT,
     }
-    bounce_meshes = export_scene("bounce", spec.BOUNCE_URDF)
+    dm = spec.ARM == "dm"
+    name = "dm" if dm else "bounce"
+    policy = "scratch120_20261220/scratch" if dm else "bounce_v10_it7996"
+    if dm:
+        if not spec.SDK_URDF.is_file():
+            raise FileNotFoundError(f"Missing {spec.SDK_URDF}. See web_mujoco/README.md for SDK setup.")
+        from dm_identify.closed_loop import conditions
+        setup = conditions(1, seed=0)  # checks the frozen DM URDF and parameter hashes
+        weights = ROOT / "deploy" / "policies" / f"{policy}.npz"
+        if hashlib.sha256(weights.read_bytes()).hexdigest() != "04bdcab8292799063f3b91d1dd638b8df3f731de4a6ec3ee909bebc71fcc443f":
+            raise ValueError("Scratch 120 weights do not match the frozen actor")
+        common.update(kp=setup["kp"].tolist(), kd=setup["kd"].tolist(),
+                      initial=setup["q0"][0].tolist(), twoMass=setup["params"])
+    return common, common | {
+        "scene": name, "meshes": export_scene(name, spec.BOUNCE_URDF),
+        **export_actor(name, policy),
+        "home": bounce.DEFAULT_JOINT_POS.tolist(),
+        "limits": bounce.JOINT_LIMITS.tolist(),
+        "targetRate": bounce.MAX_TARGET_RATE,
+        "alpha": bounce.EMA_ALPHA,
+        "dropHeight": bounce.SPAWN_HEIGHT,
+    }
+
+
+def main() -> None:
+    DEST.mkdir(parents=True, exist_ok=True)
+    if spec.ARM == "dm":
+        print(json.dumps(export_bounce()[1]))
+        return
+    dm = json.loads(subprocess.check_output([sys.executable, __file__, "--dm"]))
+    common, bounce = export_bounce()
+    rally = spec.RETURN_V4
+    home = spec.CATCH.DEFAULT_JOINT_POS
+    paddle = UrdfChain(spec.BOUNCE_URDF, spec.PADDLE_LINK)
+    wrist = [spec.JOINT_NAMES.index(name) for name in ("joint4", "joint6")]
+    h = 0.001
+    tilt_map = np.column_stack([
+        (paddle.fk(home + step)[:2, 2] - paddle.fk(home - step)[:2, 2]) / (2 * h)
+        for step in h * np.eye(len(home))[wrist]
+    ])
+
     config = {
-        "bounce": common | {
-            "scene": "bounce", "meshes": bounce_meshes,
-            **export_actor("bounce", "bounce_v10_it7996"),
-            "home": bounce.DEFAULT_JOINT_POS.tolist(),
-            "limits": bounce.JOINT_LIMITS.tolist(),
-            "targetRate": bounce.MAX_TARGET_RATE,
-            "alpha": bounce.EMA_ALPHA,
-            "dropHeight": bounce.SPAWN_HEIGHT,
-        },
+        "dm": dm,
+        "bounce": bounce,
         "balance": common | {
-            "scene": "bounce", "meshes": bounce_meshes,
+            "scene": "bounce", "meshes": bounce["meshes"],
             "home": home.tolist(),
             "targetRate": 1.5,
             "dropHeight": 0.0005,
@@ -178,7 +253,7 @@ def main() -> None:
         target.write(json.dumps(config).encode("utf-8"))
     for license_file, name in [("LICENSE", "LICENSE"), ("NOTICE", "NOTICE"), ("hardware/LICENSE", "HARDWARE-LICENSE")]:
         shutil.copyfile(ROOT / license_file, DEST / name)
-    print("Exported Web MuJoCo assets for balance, bounce, rally and duel.")
+    print("Exported Web MuJoCo assets for DM Scratch 120 and RS balance, bounce, rally and duel.")
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+import { bindDmDrive } from './dm.js';
 import { createActor } from './actor.js';
 import { createBalance } from './balance.js';
 import { createRally } from './rally.js';
@@ -11,6 +12,7 @@ export function createSimulation(mujoco, model, config, weights, mode = 'bounce'
   const id = (type, name) => objectId(mujoco, model, type, name);
   const arm = bindArm(mujoco, model, data, config);
   const { qpos, qvel, paddleBody, goal, drive } = arm;
+  const dm = config.twoMass ? bindDmDrive(model, data, config, arm) : null;
   const paddle = paddleBody * 3;
   const servoSteps = Math.round(config.servoDt / config.physicsDt);
   const policySteps = Math.round(config.policyDt / config.servoDt);
@@ -89,23 +91,28 @@ export function createSimulation(mujoco, model, config, weights, mode = 'bounce'
   }
 
   function stepMotor() {
-    // Same 5 ms servo period, rate cap and one-period command delay as the demo's train servo.
+    // DM models the measured fractional delay. RS uses a full servo period.
+    dm?.beginServo();
     for (let step = 0; step < servoSteps; step++) {
-      arm.applyTorque();
+      if (dm) dm.applyTorque(step);
+      else arm.applyTorque();
       rally?.applyAir();
       mujoco.mj_step(model, data);
       if (ball.active && !balance) detectPaddleContact();
     }
-    arm.advance();
+    if (dm) dm.endServo();
+    else arm.advance();
   }
 
   mujoco.mj_resetData(model, data);
   arm.setHome();
   parkBall();
   mujoco.mj_forward(model, data);
+  dm?.preload();
   // Balance starts from the level pose, with static gravity sag compensated at home.
   if (balance) arm.settleGravity();
-  for (let i = 0; i < Math.round(0.8 / config.servoDt); i++) stepMotor();
+  for (let i = 0; i < Math.round((dm ? 0.5 : 0.8) / config.servoDt); i++) stepMotor();
+  const resetDrive = dm?.captureReset();
   const settledPose = data.qpos.slice();
   const settledVelocity = data.qvel.slice();
   const center = data.xpos;
@@ -121,6 +128,7 @@ export function createSimulation(mujoco, model, config, weights, mode = 'bounce'
     data.qvel.set(settledVelocity);
     mujoco.mj_forward(model, data);
     arm.resetTargets();
+    resetDrive?.();
     previousRaw.fill(0);
     Object.assign(state, {
       phase: 'ready',
@@ -205,9 +213,10 @@ export function createSimulation(mujoco, model, config, weights, mode = 'bounce'
     const positions = data.qpos;
     const velocities = data.qvel;
     for (let i = 0; i < joints; i++) {
-      obs[i] = positions[qpos[i]] - config.home[i];
-      obs[joints + i] = velocities[qvel[i]];
-      if (!targetActive) goal[i] = clamp(positions[qpos[i]], ...config.limits[i]);
+      const angle = dm ? dm.angle[i] : positions[qpos[i]];
+      obs[i] = angle - config.home[i];
+      obs[joints + i] = dm ? dm.velocity[i] : velocities[qvel[i]];
+      if (!targetActive) goal[i] = clamp(angle, ...config.limits[i]);
     }
     obs.set(positions.subarray(ball.q, ball.q + 3), joints * 2);
     obs.set(velocities.subarray(ball.v, ball.v + 3), joints * 2 + 3);
@@ -278,7 +287,7 @@ export function createSimulation(mujoco, model, config, weights, mode = 'bounce'
     } else updateBall();
     if (ball.active) {
       state.seconds = data.time - startTime;
-      if (mode === 'bounce') state.phase = targetActive ? 'bouncing' : 'falling';
+      if (!balance && !rally) state.phase = targetActive ? 'bouncing' : 'falling';
     } else if (state.phase !== 'finished') {
       state.phase = 'finished';
       goal.set(config.home);

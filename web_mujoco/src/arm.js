@@ -24,13 +24,13 @@ export function bindArm(mujoco, model, data, config, prefix = '') {
   });
 
   return {
-    qpos, qvel, paddleBody, goal, drive,
+    qpos, qvel, paddleBody, goal, drive, motors,
     settleGravity() {
       qvel.forEach((address, i) => { gravity[i] = data.qfrc_bias[address]; });
     },
     setHome() {
       const positions = data.qpos;
-      qpos.forEach((address, i) => { positions[address] = config.home[i]; });
+      qpos.forEach((address, i) => { positions[address] = (config.initial ?? config.home)[i]; });
     },
     resetTargets() {
       goal.set(config.home);

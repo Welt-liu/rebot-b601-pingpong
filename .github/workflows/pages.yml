@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - "web_mujoco/**"
+      - "deploy/policies/scratch120_20261220/**"
+      - "tests/dm_scratch120_vectors.json"
+      - "tools/dm_identify/closed_loop.py"
+      - "assets/b601_dm/**"
       - "deploy/policies/bounce_v10_it7996.npz"
       - "deploy/policies/return_lob_v4_explore_it4500.npz"
       - "source/rebot_lab/balance.py"
@@ -31,6 +35,15 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Checkout B601-DM mesh assets
+        uses: actions/checkout@v4
+        with:
+          repository: Seeed-Projects/reBotArm_control_py
+          ref: 131dcf2c252802be54903e3f14c3222e16ce4125
+          path: external/reBotArm_control_py
+          sparse-checkout: urdf/DM
+          persist-credentials: false
 
       - name: Setup Python
         uses: actions/setup-python@v5

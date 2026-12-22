@@ -709,7 +709,11 @@ button {
     padding: 12px;
   }
 
-  .brand-sub,
+  .mode-controls .view-btn {
+    padding: 0 7px;
+    font-size: 0.74rem;
+  }
+
   .hint-pill {
     display: none;
   }

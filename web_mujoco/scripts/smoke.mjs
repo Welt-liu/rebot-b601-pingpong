@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import loadMujoco from '@mujoco/mujoco';
 import { createActor } from '../src/actor.js';
+import { objectId } from '../src/arm.js';
 import { createDuel } from '../src/duel.js';
 import { loadDemo } from '../src/assets.js';
 import { createSimulation } from '../src/simulation.js';
@@ -88,7 +89,7 @@ async function verifyMode(mode, verify) {
   const { model, config, weights } = await loadDemo(mujoco, readAsset, mode);
   const sim = createSimulation(mujoco, model, config, weights, mode);
   try {
-    verify(sim, config, weights);
+    verify(sim, config, weights, model);
     sim.reset();
     assert.equal(sim.state.phase, 'ready');
     assert.equal(sim.state.seconds, 0);
@@ -98,6 +99,43 @@ async function verifyMode(mode, verify) {
     model.delete();
   }
 }
+
+const dmVectors = JSON.parse(await readFile(new URL('../../tests/dm_scratch120_vectors.json', import.meta.url)));
+await verifyMode('dm', ({ dropCenter, release, state, step, reset, data }, config, weights, model) => {
+  assert.equal(config.policy, 'scratch120_20261220/scratch');
+  assert.ok(config.twoMass.J2_stiffness > 0 && config.twoMass.J3_stiffness > 0);
+  assert.ok(config.meshes.includes('dm_colored_base_link_matte_black.stl'));
+  assert.equal(model.nu, 6);
+  const wrist = objectId(mujoco, model, 'BODY', 'end_link');
+  for (const name of ['cnc_left', 'cnc_right']) {
+    const id = objectId(mujoco, model, 'GEOM', name);
+    assert.equal(model.geom_bodyid[id], wrist);
+    assert.equal(model.geom_dataid[id], objectId(mujoco, model, 'MESH', name));
+    assert.equal(model.geom_group[id], 1);
+    assert.equal(model.geom_contype[id], 0);
+    assert.equal(model.geom_conaffinity[id], 0);
+  }
+  assert.equal(dmVectors.length, 9);
+  const actor = createActor(weights, config.layers);
+  for (const { obs, raw } of dmVectors) {
+    const actual = actor(Float32Array.from(obs));
+    assert.equal(actual.length, raw.length);
+    raw.forEach((value, i) => assert.ok(Math.abs(actual[i] - value) < 2e-5 * (1 + Math.abs(value))));
+  }
+  const rollout = (dx, dy, steps) => {
+    assert.ok(release(dropCenter[0] + dx, dropCenter[1] + dy));
+    for (let i = 0; i < steps; i++) step();
+    assert.equal(state.phase, 'bouncing');
+    assert.ok(state.hits >= steps * config.servoDt * 2.4);
+    assert.ok(state.apex > 0.10 && state.apex < 0.25);
+    return data.qpos.slice();
+  };
+  const first = rollout(0, 0, 6000);
+  console.log(`DM Scratch 120: 9 reference observations passed, ${state.hits} hits in ${state.seconds.toFixed(1)} s, last apex ${(100 * state.apex).toFixed(1)} cm.`);
+  rollout(0.02, -0.015, 1600);
+  reset();
+  assert.deepEqual(rollout(0, 0, 6000), first, 'DM rotor state must reset with the scene');
+});
 
 await verifyMode('balance', ({ ball, data, dropCenter, release, state, step }) => {
   assert.equal(release(dropCenter[0] + 0.09, dropCenter[1]), false);

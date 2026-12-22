@@ -33,8 +33,10 @@ const helpClose = byId('help-close');
 const viewButtons = Array.from(document.querySelectorAll('.view-btn[data-view]'));
 
 const modeButtons = Array.from(document.querySelectorAll('.mode-btn'));
+const bounceStats = [['hits', 'HITS', ''], ['apex', 'APEX', 'cm', 100], ['bestApex', 'BEST', 'cm', 100]];
 const STATS = {
-  bounce: [['hits', 'HITS', ''], ['apex', 'APEX', 'cm', 100], ['bestApex', 'BEST', 'cm', 100]],
+  dm: bounceStats,
+  bounce: bounceStats,
   balance: [['offset', 'OFFSET', 'cm', 100], ['centered', 'CENTER', 's', 1], ['bestCentered', 'BEST', 's', 1]],
   rally: [['hits', 'HITS', ''], ['score', 'SCORE', '%', 100], ['error', 'ERROR', 'cm', 100]],
 };
@@ -42,7 +44,7 @@ const STATS = {
 const I18N = {
   zh: {
     htmlLang: 'zh-CN',
-    title: 'reBot B601-RS · 乒乓球仿真',
+    title: '乒乓球仿真',
     brandSub: '颠球仿真沙盒 · PPO v10 · 50 Hz',
     viewportLabel: '三维仿真视口。点击拍上方圆圈放置单球，按空格或回车在圆心放球，拖拽可旋转视角。',
     views: { default: '默认', side: '侧视', top: '俯视' },
@@ -60,7 +62,7 @@ const I18N = {
     time: '时长',
     modeGroup: '仿真模式',
     telemetry: '本轮数据',
-    modeNames: { balance: '板球平衡', bounce: '颠球', rally: '对打' },
+    modeNames: { dm: 'DM 颠球', bounce: 'RS 颠球', balance: '板球平衡', rally: '对打' },
     switching: '正在载入仿真模式…',
     switchError: '该模式加载失败 · 可点击重试',
     dropIdle: '放球',
@@ -82,7 +84,7 @@ const I18N = {
   },
   en: {
     htmlLang: 'en',
-    title: 'reBot B601-RS · Ping-Pong Sandbox',
+    title: 'Ping-Pong Sandbox',
     brandSub: 'Bounce Sandbox · PPO v10 · 50 Hz',
     viewportLabel: '3D simulation viewport. Click the ring above the paddle to drop a ball, press Space or Enter for center, or drag to orbit.',
     views: { default: 'Default', side: 'Side', top: 'Top' },
@@ -100,7 +102,7 @@ const I18N = {
     time: 'Time',
     modeGroup: 'Simulation mode',
     telemetry: 'Round telemetry',
-    modeNames: { balance: 'Balance', bounce: 'Bounce', rally: 'Rally' },
+    modeNames: { dm: 'DM Bounce', bounce: 'RS Bounce', balance: 'Balance', rally: 'Rally' },
     switching: 'Loading simulation mode…',
     switchError: 'Mode failed to load · Click to retry',
     dropIdle: 'Drop',
@@ -203,7 +205,7 @@ function detectLanguage() {
 let lang = detectLanguage();
 let activePhase = 'loading';
 let activeBall = false;
-let activeMode = 'bounce';
+let activeMode = 'dm';
 let activeResult = null;
 let switching = false;
 let switchError = false;
@@ -212,11 +214,16 @@ function applyLanguage() {
   const t = I18N[lang];
   const mode = MODE_TEXT[lang][activeMode] ?? t;
   document.documentElement.lang = t.htmlLang;
-  document.title = t.title;
+  const arm = activeMode === 'dm' ? 'B601-DM' : 'B601-RS';
+  document.title = `reBot ${arm} · ${t.title}`;
+  byId('arm-name').textContent = `REBOT ${arm}`;
+  document.querySelector('main').setAttribute('aria-label', `reBot ${arm}`);
   byId('duel-link').textContent = lang === 'zh' ? '双机对打' : 'Robot vs Robot';
   byId('duel-link').href = `./duel.html?lang=${lang}`;
   viewport.setAttribute('aria-label', mode.viewportLabel);
-  brandSub.textContent = mode.brandSub;
+  brandSub.textContent = activeMode === 'dm'
+    ? `${lang === 'zh' ? '颠球' : 'Bounce'} · Scratch 120 · 50 Hz`
+    : mode.brandSub;
   for (const button of viewButtons) {
     button.textContent = t.views[button.dataset.view];
   }
