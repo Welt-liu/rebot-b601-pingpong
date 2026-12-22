@@ -21,7 +21,7 @@ This demo uses classical control. It needs no training and no camera extrinsic c
 
 ### 1. Run it in MuJoCo
 
-Set up the environment as in [level 1 of the README](../../README.md#level-1-the-three-demos-in-mujoco), then:
+Set up the environment as in [level 1 of the RS guide](rs_guide.md#level-1-the-three-demos-in-mujoco), then:
 
 ```bash
 python real/balance_ball.py --backend mujoco --yes --episodes 3

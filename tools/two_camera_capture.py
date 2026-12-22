@@ -73,7 +73,7 @@ class BallFinder:
         m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
         return cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
 
-    def candidates(self, m):
+    def candidates(self, m, *, contours=False, diagnostics=None):
         if self.r_ref:
             rs_lo, rs_hi, r_hi = 0.5 * self.r_ref, 1.7 * self.r_ref, 3.0 * self.r_ref  # a falling ball is smeared
         else:
@@ -83,16 +83,25 @@ class BallFinder:
         for c in cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]:
             area = cv2.contourArea(c)
             if area < a_min or len(c) < 5:
+                if diagnostics is not None:
+                    diagnostics["small_or_short"] += 1
                 continue
             (u, v), r = cv2.minEnclosingCircle(c)
             (_, _), (a1, a2), _ = cv2.fitEllipse(c)
             r_s = 0.5 * min(a1, a2)
             fill = area / max(1.0, np.pi * r * r)
             if not (rs_lo <= r_s <= rs_hi and r <= r_hi and fill >= 0.4):
+                if diagnostics is not None:
+                    reasons = [key for key, bad in (("short_radius", not rs_lo <= r_s <= rs_hi),
+                                                     ("outer_radius", r > r_hi), ("fill", fill < 0.4)) if bad]
+                    diagnostics["rejected"].append(dict(u=u, v=v, r=r, rs=r_s, fill=fill,
+                                                        reasons=reasons, contour=c[:, 0, :]))
                 continue
             size_err = abs(np.log(r_s / self.r_ref)) if self.r_ref else 0.0
             out.append({"u": float(u), "v": float(v), "r": float(r), "rs": float(r_s), "fill": float(fill),
                         "elong": float(max(a1, a2) / max(1.0, min(a1, a2))), "score": float(fill * np.exp(-size_err))})
+            if contours:
+                out[-1]["contour"] = c[:, 0, :]
         return out
 
     def find_in(self, m):
@@ -144,6 +153,26 @@ def changed(img, empty, thr=None):
     m = (d > (thr or (30 if img.ndim == 3 else 15))).astype(np.uint8) * 255
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     return cv2.dilate(m, np.ones((7, 7), np.uint8))
+
+
+def ir_candidates(finder, img, empty, roi, *, diagnostics=None):
+    """dm-port full-image contour coordinates. Extra mask statistics run only in the IR writer."""
+    x0, y0, x1, y1 = roi
+    crop = img[y0:y1, x0:x1]
+    mask = finder.mask(crop)
+    if diagnostics is not None:
+        diagnostics.update(gray_pixels=cv2.countNonZero(mask), small_or_short=0, rejected=[])
+    if empty is not None:
+        mask &= changed(crop, empty[y0:y1, x0:x1])
+    if diagnostics is not None:
+        diagnostics["foreground_pixels"] = cv2.countNonZero(mask)
+    candidates = finder.candidates(mask, contours=diagnostics is not None, diagnostics=diagnostics)
+    for candidate in candidates + (diagnostics["rejected"] if diagnostics is not None else []):
+        candidate["u"] += x0
+        candidate["v"] += y0
+        if diagnostics is not None:
+            candidate["contour"] = (candidate["contour"] + (x0, y0)).tolist()
+    return candidates
 
 
 def find_both(fin: BallFinder, empty, img):

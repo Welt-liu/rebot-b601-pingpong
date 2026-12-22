@@ -137,4 +137,4 @@ python tools/export_actor.py logs/rsl_rl/rebot_b601_bounce/<run>/model_<iteratio
 - The full config each run actually used is in `logs/rsl_rl/<experiment>/<run>/params/env.yaml` and `agent.yaml`.
 - In rally training the camera frustum comes from `logs/calib/cams_to_base.json` (half of the episodes use a wider generic view instead), and the observation noise assumes depth along y. If your camera is far from the reference position and the shipped rally policy fails the [Demo 3 checks](demo3_table_tennis.md#reproduction-route), retrain with your own calibration file. Bouncing training does not read the camera pose and is not affected.
 - When you export a rally policy, its file name has to contain `v4` (for example `my_return_lob_v4`): `deploy_return.py` picks the safety zone and joint window settings by name.
-- The exported `.npz` goes straight into `real/deploy_*.py` (the same for MuJoCo and the real robot), see [Run it locally in the README](../../README.md#run-it-locally).
+- The exported `.npz` goes straight into `real/deploy_*.py` (the same for MuJoCo and the real robot), see [Run it locally in the RS guide](rs_guide.md#run-it-locally).

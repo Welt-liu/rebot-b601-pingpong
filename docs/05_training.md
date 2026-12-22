@@ -137,4 +137,4 @@ python tools/export_actor.py logs/rsl_rl/rebot_b601_bounce/<run>/model_<轮数>.
 - 每次训练实际用的完整配置在 `logs/rsl_rl/<实验>/<run>/params/env.yaml`、`agent.yaml`。
 - 对打训练里的相机视锥来自 `logs/calib/cams_to_base.json`（一半回合换成更宽的通用视野），观测噪声按“深度沿 y 方向”设定。相机摆得和参考位置差很多、仓库里的对打策略又过不了 [Demo 3 的检测](demo3_table_tennis.md#复现路线)，就用自己的标定文件重新训练。颠球训练不读相机位姿，不受影响。
 - 对打策略导出时文件名里要带 `v4`（例如 `my_return_lob_v4`），`deploy_return.py` 按名字选安全区和关节窗口参数。
-- 导出的 `.npz` 直接给 `real/deploy_*.py` 用（MuJoCo 和真机一样），见 [README 的本地运行](../README_zh.md#本地运行)。
+- 导出的 `.npz` 直接给 `real/deploy_*.py` 用（MuJoCo 和真机一样），见 [RS 指南的本地运行](rs_guide.md#本地运行)。

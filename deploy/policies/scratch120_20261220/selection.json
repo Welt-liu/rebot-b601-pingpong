@@ -1,0 +1,16 @@
+{
+  "scratch": {
+    "epoch": 120,
+    "path": "logs/bounce/dm_scratch_v1/u0120/scratch.npz",
+    "sha256": "04bdcab8292799063f3b91d1dd638b8df3f731de4a6ec3ee909bebc71fcc443f",
+    "rank": 16.747454,
+    "success": 16
+  },
+  "transfer": {
+    "epoch": 96,
+    "path": "logs/bounce/dm_scratch_v1/u0096/transfer.npz",
+    "sha256": "477034cb3d3d4b4d223bb73967c8b0bd2c6f1c53f31af4c0107231a991b7cb01",
+    "rank": 16.338405,
+    "success": 16
+  }
+}

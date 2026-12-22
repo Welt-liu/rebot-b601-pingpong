@@ -19,7 +19,7 @@ Saves logs/calib/cams_to_base.json (+ the ArUco markers seen by the top camera, 
 Before: nothing else may use can0 or the cameras (close two_cam_live_view.py, goto_pose.py). For the D435i colour
 image the halogen lamp should be OFF (its infrared light turns the colours purple; room LED light is fine).
 Safety like real/goto_pose.py: starts only at the zero pose, you confirm with yes, slow minimum-jerk moves, never
-touches motor 7, Ctrl+C at any time = slow move back to the zero pose, then the motors are disabled.
+touches motor 7. Only after authorized startup does shutdown attempt to fold the arm and disable the motors.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ import json
 import sys
 import threading
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 import cv2
@@ -50,7 +51,7 @@ from rebot_lab.carry import frame_from_normal  # noqa: E402
 R_BALL = 0.020
 OUT = ROOT / "logs" / "calib"
 TOP_INTR = OUT / "top_intrinsics.json"
-ARM_ONLY_YAML = ROOT / "real" / "config" / "rebotarm_rs_arm_only.yaml"
+ARM_ONLY_YAML = spec.HW_YAML  # rebotarm_{rs,dm}_arm_only.yaml (REBOT_ARM)
 TW, TH = 1280, 720
 # paddle-centre offsets from the home paddle (m, robot base frame), face level; small moves first
 OFFSETS = [(0, 0, 0), (0.015, 0, 0), (0, 0.015, 0), (-0.015, 0, 0), (0, -0.015, 0), (0, 0, 0.02),  # tiny first:
@@ -676,15 +677,23 @@ def main() -> None:
     finder_t = BallFinder(*DEFAULT_BOX[a.color], r_range=(4, 45))
 
     rows = []
-    drv.start()
+    cleanup = ExitStack()
+    if not a.sim:
+        cleanup.callback(top.close)
+        cleanup.callback(d435.close)
     try:
-        _, q0, _ = drv.state()
-        if not a.sim and np.any(np.abs(q0) > 0.15):
-            print("REFUSING: the arm is not at the zero pose. Put it back (real/goto_pose.py --target rest) first.")
-            return
-        if not a.sim and not ask("球已经用胶带固定在拍子中心？机械臂移到颠球初始姿态（手放在急停上）"):
-            print("not moving.")
-            return
+        if a.sim:
+            drv.start()
+        else:
+            q0 = drv.prepare()
+            if np.any(np.abs(q0) > 0.15):
+                print("REFUSING: the arm is not at the zero pose. No motion.")
+                return
+            if not ask("球已固定在拍面中心？确认使能 J1–J6 并移到颠球姿态，结束时尝试折叠回程。手放在急停上。"):
+                print("取消进场。")
+                return
+            drv.start(zero_tol=0.15)
+        cleanup.callback(drv.shutdown)
         drv.ramp_to(targets[0][1] - d, max_vel=a.max_vel)
         hold(drv, targets[0][1] - d, 1.0)
         if not a.sim:
@@ -750,10 +759,7 @@ def main() -> None:
         print("\nCtrl+C：停止")
         return
     finally:
-        drv.shutdown()
-        if not a.sim:
-            d435.close()
-            top.close()
+        cleanup.close()
     solve_and_save(rows, d435_intr, top_intr, up_c, d435 if not a.sim else None, top_markers, d, a,
                    truth if a.sim else None)
 

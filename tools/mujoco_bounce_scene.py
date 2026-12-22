@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""MuJoCo version of the bounce scene, built from the SAME URDF Isaac Lab uses (b601_rs_bounce.urdf).
+"""MuJoCo version of the bounce scene, built from the SAME URDF Isaac Lab uses (spec.BOUNCE_URDF: b601_rs_bounce.urdf,
+or b601_dm_bounce.urdf with REBOT_ARM=dm).
 
 Used for sim2sim checks of bounce policies and to look at the hardware design without Isaac Sim.
 

@@ -64,6 +64,7 @@ def main() -> None:
     parser.add_argument("--log", type=Path, default=None, help="CSV log of every control step")
     add_driver_args(parser)
     args = parser.parse_args()
+    spec.require_arm("rs", what="Reach (real/deploy_reach.py)")
 
     import onnxruntime as ort
 

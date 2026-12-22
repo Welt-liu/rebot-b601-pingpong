@@ -1,0 +1,21 @@
+{
+  "parameters": {
+    "J2_armature": 0.08859275197267459,
+    "J3_armature": 0.07963142922986638,
+    "J4_armature": 0.0002000001171222892,
+    "J2_friction_Nm": 0.7286169091156363,
+    "J3_friction_Nm": 0.7211140227959647,
+    "J4_friction_Nm": 0.06467486748433207,
+    "J2_damping": 0.21639863696222933,
+    "J3_damping": 0.35901557488689984,
+    "J4_damping": 0.10948762004997084,
+    "delay_ms": 0.9090686972510522,
+    "J2_stiffness": 136.82937835192618,
+    "J2_coupling_damping": 1.5839493423876347,
+    "J3_stiffness": 567.5419696937545,
+    "J3_coupling_damping": 5.420260305244174
+  },
+  "model_sha256": "eac517f1ceb56726c1f97f86338245c407d148e58eaca7d20d194fa3290e54aa",
+  "mujoco": "3.13.0",
+  "source_sha256": "5943e8c69cf6bde0bfa342e4e13526cbb1c83281622e30219b979dbe2f26e092"
+}

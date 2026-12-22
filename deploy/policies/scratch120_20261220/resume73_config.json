@@ -1,0 +1,111 @@
+{
+  "seed": 636127,
+  "envs_per_arm": 1024,
+  "updates": 144,
+  "rollout": 24,
+  "start_update": 73,
+  "resume": "logs/bounce/dm_scratch_v1/u0072",
+  "target_cm": 17,
+  "cor": 0.75,
+  "training_spread": [
+    0.685,
+    0.815
+  ],
+  "step_hz": [
+    2000,
+    200,
+    50
+  ],
+  "max_episode": 600,
+  "init": [
+    "scratch",
+    "transfer"
+  ],
+  "transfer": "355e5738ba6e6c47b37336a932641064738823b2ac5433d8a39dd86963a2cfb2",
+  "params": "5943e8c69cf6bde0bfa342e4e13526cbb1c83281622e30219b979dbe2f26e092",
+  "limits": [
+    [
+      -0.5,
+      0.5
+    ],
+    [
+      0.0,
+      3.140000104904175
+    ],
+    [
+      0.010000000707805157,
+      1.2100000381469727
+    ],
+    [
+      -0.5700000524520874,
+      1.0299999713897705
+    ],
+    [
+      -0.5,
+      0.5
+    ],
+    [
+      -0.5,
+      0.5
+    ]
+  ],
+  "window": [
+    [
+      -0.5,
+      0.5
+    ],
+    [
+      0.24,
+      1.44
+    ],
+    [
+      0.01,
+      1.21
+    ],
+    [
+      -0.57,
+      1.03
+    ],
+    [
+      -0.5,
+      0.5
+    ],
+    [
+      -0.5,
+      0.5
+    ]
+  ],
+  "pd": [
+    [
+      50.0,
+      150.0,
+      150.0,
+      30.0,
+      40.0,
+      40.0
+    ],
+    [
+      3.0,
+      5.0,
+      5.0,
+      2.0,
+      3.0,
+      3.0
+    ]
+  ],
+  "files": {
+    "final_check.py": "ea135798dadafe8977a30fd8f74ca927ca804026e4e6be3e7b0ac668d91b1734",
+    "test_holdout.py": "9ec76a0263f500824de06020732e8d92ad16bc116a5282b9e23e04e0407dfb5f",
+    "screen.py": "c55f37a044d68173fc8a83592faee629cdad3caab424fd7b80d6815f69e6c07a",
+    "test_learner.py": "119b9c1d0b35825b49cd420b52370409ee9583269b17088f6cf05c81fe44bfbd",
+    "camera.py": "ac1adabdff02c385e15bfd51aa5449ece3c3f94a5601662231cac558382df492",
+    "task.py": "0dfafecb78a95a27de2dfaa666cff93dc1c3c7087757d7fca7850be9c7d0274b",
+    "arena.py": "640f541cea64fac7a622e81de91339b45154183c9d8e646eeb33719405f996df",
+    "learner.py": "d583dee6d717370e743db494f47082b05c336ecaae53b979c7809b940eacd8d7",
+    "test_camera.py": "35008b1b27ac7c5b561833d97ef45d2d1a7e2ae8c5b212707aa5378a22c82e25",
+    "report.py": "5fc5b3e9441d4f3edd3b0723784e63ead4bf00409c832364ae0d04a8f4c658a7",
+    "isaac_check.py": "34523b7cb764dc1ca8645e24d1f044deec1e0bee8faae782c8c7d8413f7eefae",
+    "train.py": "8630a534a56cc99d1bc1d74d8e1a554f764ef910ae4ecb9a14766a17e1b56ce9",
+    "holdout.py": "987c8ba19034974a92d71b6aaae2f29ce8c1a13e7970b3f57bc9478163131971"
+  }
+}

@@ -4,6 +4,7 @@
     python tools/make_urdf.py                         # -> assets/b601_rs/urdf/b601_rs_reach.urdf
     python tools/make_urdf.py --task bounce           # -> assets/b601_rs/urdf/b601_rs_bounce.urdf
     python tools/make_urdf.py --task bounce --paddle-mass 0.101   # after weighing the paddle (+ its 4 M2.5 sets)
+    REBOT_ARM=dm python tools/make_urdf.py --task bounce          # B601-DM -> assets/b601_dm/urdf/b601_dm_bounce.urdf
 
 reach:
   * joint1..6 limits <- spec.REACH.JOINT_LIMITS (Isaac Lab rescales actions to the asset's joint limits and
@@ -19,12 +20,21 @@ bounce (paddle on the gripper's two TCP bases, gripper locked closed, hardware/m
     Studio toolpaths + mounting hardware, hardware/print_props.py) when it exists, else CAD x PRINT_FILL.
     --paddle-mass (weighed) rescales the printed part, keeping the hardware.
 Everything else (measured link masses / inertias, joint axes and signs) is untouched.
+
+B601-DM (REBOT_ARM=dm, docs/b601_dm.md), from urdf/DM/urdf/ReBot_Arm_DM.urdf:
+  * joint1..6 axes negated: every DM joint turns the other way round than the RS one, so this gives the project's
+    (RS) joint convention; real/drivers.py flips the motor angles the same way (spec.JOINT_SIGN)
+  * the gripper fingers (no inertia in the DM URDF) are removed; the paddle link is copied from the RS URDF of the
+    same task (same mass and offset as the policies were trained with, unless --paddle-mass is given) onto end_link
+    (+ --paddle-offset-mm once the real mount is measured)
+  * no visual meshes; the collision meshes are referenced in external/reBotArm_control_py (not copied)
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sys
 import xml.etree.ElementTree as ET
@@ -87,6 +97,34 @@ def _remove_subtree(robot: ET.Element, root_link: str) -> None:
             robot.remove(lk)
 
 
+def _dm_convention(robot: ET.Element) -> None:
+    """B601-DM: negate joint1..6 axes (-> the RS joint convention), torque limits from spec."""
+    for joint in robot.findall("joint"):
+        if joint.get("name") in spec.JOINT_NAMES:
+            ax = joint.find("axis")
+            ax.set("xyz", _fmt(-np.array([float(x) for x in ax.get("xyz").split()]) + 0.0))
+            joint.find("limit").set("effort", f"{spec.EFFORT_LIMIT[spec.JOINT_NAMES.index(joint.get('name'))]:.6g}")
+
+
+def _dm_drop_fingers(robot: ET.Element) -> None:
+    for joint in list(robot.findall("joint")):
+        if joint.get("type") == "prismatic":
+            _remove_subtree(robot, joint.find("child").get("link"))
+
+
+def _dm_meshes(robot: ET.Element, src: Path, out: Path) -> None:
+    """No visuals; collision meshes referenced in the SDK checkout, relative to the generated URDF."""
+    for link in robot.findall("link"):
+        if link.get("name") == spec.PADDLE_LINK:
+            continue  # paddle + TCP base meshes stay
+        for el in link.findall("visual"):
+            link.remove(el)
+    for mesh in robot.iter("mesh"):
+        rel = mesh.get("filename")
+        if "/meshes/tools/" not in rel:  # the paddle's meshes are already set
+            mesh.set("filename", os.path.relpath(os.path.normpath(src.parent / rel), out.parent))
+
+
 def _drop_finger_meshes(robot: ET.Element) -> None:
     for link in robot.findall("link"):
         if link.get("name") in ("gripper_left", "gripper_right"):
@@ -143,10 +181,11 @@ def _fwd_inertial(paddle_mass: float | None) -> tuple[float, np.ndarray, np.ndar
     return m, np.array(solid["com_m"]), I, src
 
 
-def _add_paddle(robot: ET.Element, paddle_mass: float | None, kind: str = "tcp") -> dict:
+def _add_paddle(robot: ET.Element, paddle_mass: float | None, kind: str = "tcp", offset=np.zeros(3)) -> dict:
     """kind 'tcp': the face-up bounce paddle (paddle frame axes == gripper_end axes). 'fwd': the forward-facing
     paddle (hardware/make_tools.py --fwd): face normal = gripper_end +x, so the paddle frame is turned +90 deg about y
-    (its +z = the face normal, as everywhere else in this project)."""
+    (its +z = the face normal, as everywhere else in this project). offset (m, end-effector frame): moves the paddle
+    link (B601-DM: where the measured mount differs from the RS one)."""
     props = json.loads(spec.TOOL_PROPS.read_text())
     fr = props["frames_gripper_end_m"]
     if kind == "fwd":
@@ -161,6 +200,7 @@ def _add_paddle(robot: ET.Element, paddle_mass: float | None, kind: str = "tcp")
         Rj = np.eye(3)
         m_paddle, com, I_ge, src = _paddle_inertial(paddle_mass)
         meshes, t, radius = ("paddle_tcp", "tcp_bases"), fr["paddle_collision_thickness"], fr["paddle_radius"]
+    p, com = p + offset, com + offset
     com_p = Rj.T @ (com - p)
     I_p = Rj.T @ I_ge @ Rj
 
@@ -177,7 +217,9 @@ def _add_paddle(robot: ET.Element, paddle_mass: float | None, kind: str = "tcp")
         vis = ET.SubElement(link, "visual")
         ET.SubElement(vis, "origin", xyz=_fmt(-Rj.T @ p), rpy=_fmt(np.array(mat_to_rpy(Rj.T))))
         geo = ET.SubElement(vis, "geometry")
-        ET.SubElement(geo, "mesh", filename=f"../meshes/tools/{mesh}.stl")
+        # the paddle meshes are in assets/b601_rs/meshes/tools (hardware/make_tools.py), for both arms
+        tools = "../meshes/tools" if spec.ARM == "rs" else "../../b601_rs/meshes/tools"
+        ET.SubElement(geo, "mesh", filename=f"{tools}/{mesh}.stl")
     col = ET.SubElement(link, "collision")
     ET.SubElement(col, "origin", xyz=f"0 0 {-t / 2:.6g}", rpy="0 0 0")
     geo = ET.SubElement(col, "geometry")
@@ -190,6 +232,25 @@ def _add_paddle(robot: ET.Element, paddle_mass: float | None, kind: str = "tcp")
     return {"paddle_mass": m_paddle, "com_paddle": com_p, "inertia": I_p, "source": src}
 
 
+def _paddle_from_rs(robot: ET.Element, task: str, offset=np.zeros(3)) -> dict:
+    """B601-DM: the paddle link exactly as in the RS URDF of the same task (the one the shipped policies were trained
+    with), moved onto end_link."""
+    rs_urdf = spec.asset_dir("rs") / "urdf" / f"b601_rs_{task}.urdf"
+    rs = ET.parse(rs_urdf).getroot()
+    link = next(lk for lk in rs.findall("link") if lk.get("name") == spec.PADDLE_LINK)
+    joint = next(j for j in rs.findall("joint") if j.find("child").get("link") == spec.PADDLE_LINK)
+    for mesh in link.iter("mesh"):
+        mesh.set("filename", mesh.get("filename").replace("../meshes/tools/", "../../b601_rs/meshes/tools/"))
+    o = joint.find("origin")
+    o.set("xyz", _fmt(np.array([float(x) for x in o.get("xyz").split()]) + offset))
+    joint.find("parent").set("link", spec.EE_LINK)
+    robot.append(link)
+    robot.append(joint)
+    m = float(link.find("inertial/mass").get("value"))
+    return {"paddle_mass": m, "com_paddle": np.array([float(x) for x in link.find("inertial/origin").get("xyz").split()]),
+            "inertia": np.zeros((3, 3)), "source": f"copied from {rs_urdf.relative_to(spec.PROJECT_ROOT)}"}
+
+
 def _copy_meshes(robot: ET.Element, src: Path, out: Path) -> int:
     src_mesh_root = src.parent.parent / "meshes"
     dst_mesh_root = out.parent.parent / "meshes"
@@ -198,7 +259,7 @@ def _copy_meshes(robot: ET.Element, src: Path, out: Path) -> int:
         rel = mesh.get("filename")
         if not rel.startswith("../meshes/"):
             raise SystemExit(f"unexpected mesh path {rel!r}, expected '../meshes/...'")
-        if rel.startswith("../meshes/tools/"):
+        if rel.startswith("../meshes/tools/") or "/b601_rs/meshes/tools/" in rel:
             continue  # written by hardware/make_tools.py
         s = src_mesh_root / rel[len("../meshes/"):]
         d = dst_mesh_root / rel[len("../meshes/"):]
@@ -209,18 +270,28 @@ def _copy_meshes(robot: ET.Element, src: Path, out: Path) -> int:
     return n
 
 
+def _add_paddle_for_arm(robot: ET.Element, args, task: str, offset) -> dict:
+    if spec.ARM == "dm" and args.paddle_mass is None:
+        return _paddle_from_rs(robot, task, offset)
+    return _add_paddle(robot, args.paddle_mass, offset=offset)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--task", choices=["reach", "bounce", "return", "return_fwd", "return_v4"], default="reach")
     parser.add_argument("--src", type=Path, default=spec.SDK_URDF)
     parser.add_argument("--paddle-mass", type=float, default=None,
                         help="weighed one-piece paddle + its 4 M2.5x12 bolts/nuts/washers (kg)")
+    parser.add_argument("--paddle-offset-mm", type=float, nargs=3, default=(0.0, 0.0, 0.0), metavar=("X", "Y", "Z"),
+                        help="move the paddle in the end-effector frame (B601-DM: measured mount vs the RS one)")
     args = parser.parse_args()
+    offset = np.asarray(args.paddle_offset_mm, float) / 1000.0
+    print(f"arm: {spec.ARM_NAME} (REBOT_ARM={spec.ARM})")
 
     if args.task == "return_v4":  # return URDF (same paddle, same meshes) with the narrower joint window
         tree = ET.parse(spec.RETURN_URDF)
         robot = tree.getroot()
-        robot.set("name", "b601_rs_return_v4")
+        robot.set("name", f"b601_{spec.ARM}_return_v4")
         _set_limits(robot, spec.RETURN_V4.JOINT_LIMITS)
         ET.indent(tree, space="  ")
         header = ("<!-- GENERATED by tools/make_urdf.py (task=return_v4) from the return URDF: the v4 joint window\n"
@@ -233,13 +304,16 @@ def main() -> None:
             if lim is not None and joint.get("type") == "revolute":
                 print(f"  {joint.get('name'):16s} [{lim.get('lower')}, {lim.get('upper')}]")
         return
-    src: Path = args.src.resolve()
+    src = Path(os.path.abspath(args.src))  # not resolve(): external/ may be a symlink
     out = {"reach": spec.REACH_URDF, "bounce": spec.BOUNCE_URDF, "return": spec.RETURN_URDF,
            "return_fwd": spec.RETURN_FWD_URDF}[args.task]
     tree = ET.parse(src)
     robot = tree.getroot()
-    robot.set("name", f"b601_rs_{args.task}")
+    robot.set("name", f"b601_{spec.ARM}_{args.task}")
     info = {}
+    if spec.ARM == "dm":
+        _dm_convention(robot)
+        _dm_drop_fingers(robot)
     if args.task == "reach":
         _set_limits(robot, spec.REACH.JOINT_LIMITS)
         _fix_fingers(robot)
@@ -247,19 +321,23 @@ def main() -> None:
         _set_limits(robot, spec.BOUNCE.JOINT_LIMITS)
         _fix_fingers(robot)
         _drop_finger_meshes(robot)
-        info = _add_paddle(robot, args.paddle_mass)
+        info = _add_paddle_for_arm(robot, args, "bounce", offset)
     elif args.task == "return":  # lob rally: the SAME face-up paddle, the joint window of spec.RETURN
         _set_limits(robot, spec.RETURN.JOINT_LIMITS)
         _fix_fingers(robot)
         _drop_finger_meshes(robot)
-        info = _add_paddle(robot, args.paddle_mass)
+        info = _add_paddle_for_arm(robot, args, "return", offset)
     else:  # option: the forward-facing paddle (hardware/make_tools.py --fwd), full joint range
         _set_limits(robot, spec.URDF_JOINT_LIMITS)
         _fix_fingers(robot)
         _drop_finger_meshes(robot)
-        info = _add_paddle(robot, args.paddle_mass, kind="fwd")
+        info = _add_paddle(robot, args.paddle_mass, kind="fwd", offset=offset)
 
-    n_copied = _copy_meshes(robot, src, out)
+    if spec.ARM == "dm":
+        _dm_meshes(robot, src, out)
+        n_copied = 0
+    else:
+        n_copied = _copy_meshes(robot, src, out)
     out.parent.mkdir(parents=True, exist_ok=True)
     ET.indent(tree, space="  ")
     header = (
@@ -276,7 +354,8 @@ def main() -> None:
     if info:
         print(f"  paddle link {info['paddle_mass'] * 1000:.1f} g, COM in paddle frame "
               f"{np.round(info['com_paddle'] * 1000, 2)} mm  <- {info['source']}")
-        print("  inertia about COM (kg m2):", np.array2string(info["inertia"], precision=4))
+        if np.any(info["inertia"]):
+            print("  inertia about COM (kg m2):", np.array2string(info["inertia"], precision=4))
 
 
 if __name__ == "__main__":

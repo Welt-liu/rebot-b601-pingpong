@@ -21,7 +21,7 @@
 
 ### 1. MuJoCo 里跑通
 
-环境按 [README 的级别 1](../README_zh.md#级别-1在-mujoco-里跑三个-demo) 装好，然后：
+环境按 [RS 指南的级别 1](rs_guide.md#级别-1在-mujoco-里跑三个-demo) 装好，然后：
 
 ```bash
 python real/balance_ball.py --backend mujoco --yes --episodes 3

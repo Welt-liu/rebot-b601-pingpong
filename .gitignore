@@ -17,3 +17,12 @@ assets/**/*.usd
 
 # README 视频的上传副本（拖进 GitHub 网页编辑器，不进仓库）
 media_upload/
+
+# Local DM libraries, camera extrinsics and machine-specific pins
+.local/
+config/dm_aruco_joint.json
+config/dm_aruco_joint.sha256
+config/dm_wrist38_experiment.json
+
+.venv
+.venv-*

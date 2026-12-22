@@ -38,11 +38,14 @@ class BallEKF:
     def __init__(self, ball_radius: float = 0.020, restitution: float = 0.82, drag_k: float = 0.14,
                  q_acc: float = 4.0, q_acc_paddle: float = 1.0, sub_dt: float = 0.002, gate_chi2: float = 16.0,
                  lost_s: float = 0.15, init_vel_std: float = 2.0, impact_vel_std: float = 0.8,
-                 impact_gate_s: float = 0.1, gravity: float = 9.81):
+                 impact_gate_s: float = 0.1, gravity: float = 9.81, require_overlap: bool = False):
         """drag_k = rho Cd A / (2 m) (1/m): 0.14 for a 40 mm, 2.7 g ball. q_acc: random-acceleration noise (m/s^2).
         gravity: the ball's free-fall acceleration (m/s^2). A ping-pong ball in air falls at ~9.59, not 9.81: buoyancy
         (1.5 %) and the air it drags along (added mass, 0.7 %); measured 2026-12-06 (docs/04_vision_and_ekf.md)."""
         self.r, self.e, self.k = ball_radius, restitution, drag_k
+        # h is the signed distance of the *bottom* of the ball. When its top is
+        # already below the face, a downward-moving ball cannot rebound off it.
+        self.min_contact_h = -2.0 * self.r if require_overlap else -np.inf
         self.G = np.array([0.0, 0.0, -float(gravity)])
         self.q_acc, self.q_acc_paddle, self.sub_dt = q_acc, q_acc_paddle, sub_dt
         self.gate, self.lost_s, self.init_vel_std = gate_chi2, lost_s, init_vel_std
@@ -107,7 +110,7 @@ class BallEKF:
             lateral = np.linalg.norm(rel - np.dot(rel, n) * n)
             v_rel = v - paddle.velocity
             vn = np.dot(v_rel, n)
-            if h < 0.0 and vn < 0.0 and lateral < paddle.radius + self.r:
+            if self.min_contact_h <= h < 0.0 and vn < 0.0 and lateral < paddle.radius + self.r:
                 v = v - (1.0 + self.e) * vn * n
                 p = p - h * n
                 P[3:, 3:] += np.eye(3) * self.impact_vel_std ** 2  # restitution / paddle motion / spin uncertainty
@@ -147,12 +150,15 @@ class BallEKF:
 
     def update(self, t: float, z, R, paddle: Paddle | None = None) -> bool:
         """Fuse a 3D measurement taken at (exposure) time t. Returns False if it was rejected as an outlier."""
+        self.last_innovation = None  # observation log only, empty on initialization or stale timestamps
         z = np.asarray(z, dtype=float)
         if self.x is None or t - self.t > 1.0:  # first measurement, or the ball was gone for > 1 s: start over
             self.reset(t, z, R)
             return True
         self.predict_to(t, paddle)
         y = z - self.x[:3]
+        if self.t == t:
+            self.last_innovation = y
         S = self.P[:3, :3] + R
         m2 = float(y @ np.linalg.solve(S, y))
         gate = self.gate if t - self.t_impact > self.impact_gate_s else 25.0 * self.gate
@@ -192,7 +198,7 @@ class BallEKF:
                 n = paddle.normal
                 h = float((p - paddle.center) @ n) - self.r
                 vn = float((v - paddle.velocity) @ n)
-                if h < 0.0 and vn < 0.0:
+                if self.min_contact_h <= h < 0.0 and vn < 0.0:
                     p = p - h * n
                     v = v - (1.0 + self.e) * vn * n
             out.append(p.copy())
@@ -231,7 +237,7 @@ class BallEKF:
                 h = float(rel @ n_) - self.r
                 vrel = v - paddle.velocity
                 vn = float(vrel @ n_)
-                if h < 0.0 and vn < 0.0 and np.linalg.norm(rel - (rel @ n_) * n_) < paddle.radius + self.r:
+                if self.min_contact_h <= h < 0.0 and vn < 0.0 and np.linalg.norm(rel - (rel @ n_) * n_) < paddle.radius + self.r:
                     v = v - (1.0 + self.e) * vn * n_
                     p = p - h * n_
                     if self.e * abs(vn) < 0.15:

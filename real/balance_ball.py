@@ -45,7 +45,7 @@ from rebot_lab import spec  # noqa: E402
 from rebot_lab.balance import (BalanceGains, BallPlateController, TiltShaper, ball_offset,  # noqa: E402
                                check_tilt_map, tilt_map)
 
-ARM_ONLY_YAML = ROOT / "real" / "config" / "rebotarm_rs_arm_only.yaml"
+ARM_ONLY_YAML = spec.HW_YAML  # rebotarm_{rs,dm}_arm_only.yaml (REBOT_ARM)
 J4, J6 = 3, 5  # joint indices that tilt the paddle at the catch pose
 Q_BASE = spec.CATCH.DEFAULT_JOINT_POS.copy()
 
@@ -65,12 +65,15 @@ class VisionUDP:
         while self.alive:
             try:
                 data, _ = self.sock.recvfrom(65536)
+                received = time.time()
             except socket.timeout:
                 continue
             try:
                 m = json.loads(data)
             except ValueError:
                 continue
+            if isinstance(m, dict) and "ball_base" in m:
+                m["_rx_time"] = received
             with self.lock:
                 self.q.append(m)
 
@@ -167,6 +170,10 @@ class SimRig(BaseDriver):
         self.qadr = np.array([m.joint(n).qposadr[0] for n in spec.JOINT_NAMES])
         self.vadr = np.array([m.joint(n).dofadr[0] for n in spec.JOINT_NAMES])
         self.act = np.array([m.actuator(f"{n}_motor").id for n in spec.JOINT_NAMES])
+        # the torque limit is applied in tick() to the whole MIT torque, as the motor does; the URDF import also turned
+        # <limit effort> into joint force ranges, which would cut the actuator part alone
+        m.jnt_actfrclimited[[m.joint(n).id for n in spec.JOINT_NAMES]] = 0
+        m.actuator_ctrllimited[self.act] = 0
         m.dof_frictionloss[self.vadr] = a.sim_joint_friction
         bid = m.body("ball").id
         bj = m.body_jntadr[bid]
@@ -203,6 +210,7 @@ class SimRig(BaseDriver):
         self.stereo_scale, self.ray_noise = 1.0, 0.0  # stereo ball point: distance scale error, noise along the ray (m)
         self._player = SplinePlayer(6, max_speed=a.max_joint_speed)
         self._damp0 = self.m.dof_damping[self.vadr] - spec.MIT_KD  # model damping without the MIT kd
+        self.kp = spec.MIT_KP.copy()
         self._kd = spec.MIT_KD.copy()
         self._pending: deque = deque()
         self._cur = self._target.copy()
@@ -283,7 +291,7 @@ class SimRig(BaseDriver):
         self._rows, self.cmd_log = None, None
         np.savez_compressed(path, loop=np.array(rows), cmd=np.array(cmds),
                             marks=np.array(sorted((marks or {}).items(), key=lambda kv: kv[1]), dtype=object),
-                            kp=spec.MIT_KP, kd=self._kd)
+                            kp=self.kp, kd=self._kd)
 
     def stop_recording(self):
         rows, self._rows = self._rows or [], None
@@ -397,11 +405,15 @@ class SimRig(BaseDriver):
             for _ in range(self.sub):
                 q = self.d.qpos[self.qadr]
                 # MIT: kp (q_d - q) + kd (dq_d - dq); the -kd dq part is the model's joint damping (implicit)
-                tau = spec.MIT_KP * (self._cur + self.q_off - q) + self._kd * self._vcur \
+                tau = self.kp * (self._cur + self.q_off - q) + self._kd * self._vcur \
                     + friction_ff(self._vcur, self.fric_scale)
                 if self.grav_comp is not None:
                     tau = tau + self.grav_comp(self)  # torque feed-forward (MIT tau): gravity of the arm + paddle
-                self.d.ctrl[self.act] = np.clip(tau, -spec.EFFORT_LIMIT, spec.EFFORT_LIMIT)
+                # the motor limits kp e + kd (v_d - dq) + ff as a whole; -kd dq is the joint damping here, so the
+                # actuator part may go beyond the limit by exactly that much (clipping it alone wrongly caps fast
+                # moves: with kd v_d = 5 x 1.5 the DM-4310 wrist would have nothing left at 7 Nm)
+                damp = self._kd * self.d.qvel[self.vadr]
+                self.d.ctrl[self.act] = np.clip(tau, -spec.EFFORT_LIMIT + damp, spec.EFFORT_LIMIT + damp)
                 if self.pre_step is not None:
                     self.pre_step()
                 self.mj.mj_step(self.m, self.d)
